@@ -1,13 +1,6 @@
 import { useEffect, useState } from "react";
 
-import {
-  getHealth,
-  getMe,
-  getStoredToken,
-  setStoredToken,
-  type HealthPayload,
-  type User,
-} from "./api/client";
+import { getHealth, getMe, getStoredToken, setStoredToken, type User } from "./api/client";
 import { AuthForm } from "./components/AuthForm";
 import { LibraryWorkspace } from "./components/LibraryWorkspace";
 import { SharedProjectView } from "./components/SharedProjectView";
@@ -18,18 +11,15 @@ function getShareTokenFromPath(): string | null {
 }
 
 export function App() {
-  const [health, setHealth] = useState<HealthPayload | null>(null);
-  const [apiError, setApiError] = useState<string | null>(null);
+  const [apiOnline, setApiOnline] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const shareToken = getShareTokenFromPath();
 
   useEffect(() => {
     getHealth()
-      .then(setHealth)
-      .catch((err: unknown) => {
-        setApiError(err instanceof Error ? err.message : "Unable to reach API");
-      });
+      .then(() => setApiOnline(true))
+      .catch(() => setApiOnline(false));
 
     if (shareToken || !getStoredToken()) {
       setCheckingSession(false);
@@ -50,45 +40,21 @@ export function App() {
     setUser(null);
   }
 
-  return (
-    <main className="vault-shell">
-      <header className="vault-header">
-        <div>
-          <span className="vault-badge">PRIVATE MUSIC WORKSPACE</span>
-          <h1>DEMOS VAULT</h1>
-          <p className="vault-subtitle">
-            Self-hosted workspace for demos, beats, project folders, and private collaborator links.
-          </p>
-        </div>
+  if (shareToken) {
+    return <SharedProjectView token={shareToken} />;
+  }
 
-        <div className="header-actions">
-          <div className="status-pill" data-online={Boolean(health)}>
-            <span className="status-dot" />
-            {health
-              ? `API ${health.status} (${health.environment})`
-              : apiError
-                ? `API offline (${apiError})`
-                : "Checking API..."}
-          </div>
-          {!shareToken && user && (
-            <button type="button" className="secondary-btn" onClick={handleSignOut}>
-              Sign out
-            </button>
-          )}
-        </div>
-      </header>
+  if (checkingSession) {
+    return (
+      <div className="auth-stage">
+        <span className="brand-mark large">[demos]</span>
+      </div>
+    );
+  }
 
-      {shareToken ? (
-        <SharedProjectView token={shareToken} />
-      ) : checkingSession ? (
-        <section className="vault-card">
-          <p>Restoring your session...</p>
-        </section>
-      ) : user ? (
-        <LibraryWorkspace user={user} />
-      ) : (
-        <AuthForm onAuthenticated={setUser} />
-      )}
-    </main>
-  );
+  if (!user) {
+    return <AuthForm onAuthenticated={setUser} />;
+  }
+
+  return <LibraryWorkspace user={user} apiOnline={apiOnline} onSignOut={handleSignOut} />;
 }

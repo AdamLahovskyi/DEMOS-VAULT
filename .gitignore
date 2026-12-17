@@ -24,6 +24,7 @@ build/
 node_modules/
 frontend/dist/
 frontend/.vite/
+*.tsbuildinfo
 
 # Local data & Docker volumes
 data/

@@ -2,6 +2,7 @@ import { DragEvent, useEffect, useRef, useState } from "react";
 
 import { uploadTrackWithProgress, type TrackSummary } from "../api/client";
 import { extractDroppedFiles } from "../utils/dropEntries";
+import { FolderIcon, UploadIcon } from "./Icons";
 
 interface UploadItemState {
   id: string;
@@ -49,15 +50,15 @@ export function DropUploadZone({ projectId, onTrackUploaded }: DropUploadZonePro
     if (skippedCount > 0) {
       initialEntries.push({
         id: `${Date.now()}-skipped`,
-        name: `${skippedCount} non-audio or empty item(s) skipped`,
+        name: `${skippedCount} non-audio item(s) skipped`,
         progress: 100,
         status: "error",
-        error: "Supported formats: mp3, wav, flac, aiff, m4a, aac, ogg, opus",
+        error: "Supported: MP3, WAV, FLAC, AIFF, M4A, AAC, OGG, OPUS",
       });
     }
 
     if (initialEntries.length === 0) return;
-    setQueue((prev) => [...initialEntries, ...prev].slice(0, 12));
+    setQueue((prev) => [...initialEntries, ...prev].slice(0, 8));
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
@@ -100,7 +101,7 @@ export function DropUploadZone({ projectId, onTrackUploaded }: DropUploadZonePro
   return (
     <div className="upload-wrapper">
       <div
-        className={dragging ? "drop-zone active" : "drop-zone"}
+        className={dragging ? "drop-strip active" : "drop-strip"}
         onDragOver={(event) => {
           event.preventDefault();
           setDragging(true);
@@ -108,26 +109,29 @@ export function DropUploadZone({ projectId, onTrackUploaded }: DropUploadZonePro
         onDragLeave={() => setDragging(false)}
         onDrop={(event) => void handleDrop(event)}
       >
-        <div>
-          <strong>Drop audio files or folders here</strong>
-          <p className="muted-tag">
-            MP3, WAV, FLAC, AIFF, M4A, AAC, OGG, OPUS — stored privately in your vault
-          </p>
+        <div className="drop-strip-label">
+          <UploadIcon size={16} />
+          <div>
+            <strong>Drop audio files or folders here</strong>
+            <span className="mono-caption">WAV · FLAC · MP3 · M4A · AIFF · OGG</span>
+          </div>
         </div>
         <div className="upload-buttons">
           <button
             type="button"
-            className="secondary-btn"
+            className="pill-secondary-btn"
             onClick={() => fileInputRef.current?.click()}
           >
-            Choose files
+            <UploadIcon size={14} />
+            Add files
           </button>
           <button
             type="button"
-            className="secondary-btn"
+            className="pill-ghost-btn"
             onClick={() => folderInputRef.current?.click()}
           >
-            Choose folder
+            <FolderIcon size={14} />
+            Add folder
           </button>
         </div>
 
@@ -162,7 +166,7 @@ export function DropUploadZone({ projectId, onTrackUploaded }: DropUploadZonePro
             <li key={item.id} className="upload-item">
               <div className="upload-item-meta">
                 <span>{item.name}</span>
-                <span className="muted-tag">
+                <span className="mono-caption">
                   {item.status === "uploading"
                     ? `${item.progress}%`
                     : item.status === "done"
