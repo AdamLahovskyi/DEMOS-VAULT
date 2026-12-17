@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { TrackSummary } from "../api/client";
+import { NextIcon, PauseIcon, PlayIcon, PrevIcon, VolumeIcon } from "./Icons";
+import { ProjectCover } from "./ProjectCover";
 
 export interface PlayableTrack {
   track: TrackSummary;
   streamUrl: string;
+  projectName?: string;
+  projectId?: string;
 }
 
 interface AudioPlayerBarProps {
@@ -65,7 +69,7 @@ export function AudioPlayerBar({
   }
 
   return (
-    <footer className="player-bar">
+    <footer className="player-dock">
       <audio
         ref={audioRef}
         onPlay={() => {
@@ -88,25 +92,52 @@ export function AudioPlayerBar({
         }}
       />
 
-      <div className="player-meta">
-        <strong>{current.track.title}</strong>
-        <span className="muted-tag">{current.track.mime_type || "audio"}</span>
+      <div className="player-track-info">
+        <ProjectCover
+          id={current.projectId || current.track.project_id}
+          name={current.projectName || current.track.title}
+          size="sm"
+        />
+        <div className="player-track-text">
+          <strong className="truncate-text">{current.track.title}</strong>
+          <span className="mono-caption truncate-text">
+            {current.projectName || current.track.mime_type || "audio"}
+          </span>
+        </div>
       </div>
 
-      <div className="player-controls">
-        <div className="player-buttons">
-          <button type="button" className="secondary-btn" disabled={!hasPrev} onClick={onPrev}>
-            Prev
+      <div className="player-center">
+        <div className="player-transport">
+          <button
+            type="button"
+            className="icon-ghost-btn"
+            disabled={!hasPrev}
+            onClick={onPrev}
+            aria-label="Previous track"
+          >
+            <PrevIcon size={16} />
           </button>
-          <button type="button" className="primary-btn" onClick={togglePlay}>
-            {playing ? "Pause" : "Play"}
+          <button
+            type="button"
+            className="player-play-circle"
+            onClick={togglePlay}
+            aria-label={playing ? "Pause" : "Play"}
+          >
+            {playing ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
           </button>
-          <button type="button" className="secondary-btn" disabled={!hasNext} onClick={onNext}>
-            Next
+          <button
+            type="button"
+            className="icon-ghost-btn"
+            disabled={!hasNext}
+            onClick={onNext}
+            aria-label="Next track"
+          >
+            <NextIcon size={16} />
           </button>
         </div>
-        <div className="player-seek">
-          <span className="muted-tag">{formatTime(currentTime)}</span>
+
+        <div className="player-scrubber">
+          <span className="mono-caption">{formatTime(currentTime)}</span>
           <input
             type="range"
             aria-label="Seek timeline"
@@ -122,12 +153,12 @@ export function AudioPlayerBar({
               }
             }}
           />
-          <span className="muted-tag">{formatTime(duration)}</span>
+          <span className="mono-caption">{formatTime(duration)}</span>
         </div>
       </div>
 
-      <div className="player-volume">
-        <span className="muted-tag">Vol</span>
+      <div className="player-volume-wrap">
+        <VolumeIcon size={15} />
         <input
           type="range"
           aria-label="Volume"

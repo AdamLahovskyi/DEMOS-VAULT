@@ -7,6 +7,8 @@ import {
   type TrackSummary,
 } from "../api/client";
 import { AudioPlayerBar, type PlayableTrack } from "./AudioPlayerBar";
+import { LinkIcon, PlayIcon } from "./Icons";
+import { ProjectCover } from "./ProjectCover";
 
 interface SharedProjectViewProps {
   token: string;
@@ -17,6 +19,17 @@ function formatDuration(seconds: number | null): string {
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+function formatFormatBadge(mimeType: string | null): string {
+  if (!mimeType) return "AUDIO";
+  if (mimeType.includes("wav")) return "WAV";
+  if (mimeType.includes("flac")) return "FLAC";
+  if (mimeType.includes("mpeg")) return "MP3";
+  if (mimeType.includes("mp4") || mimeType.includes("aac")) return "M4A";
+  if (mimeType.includes("aiff")) return "AIFF";
+  if (mimeType.includes("ogg") || mimeType.includes("opus")) return "OGG";
+  return "AUDIO";
 }
 
 export function SharedProjectView({ token }: SharedProjectViewProps) {
@@ -34,8 +47,14 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
   }, [token]);
 
   function startTrack(track: TrackSummary) {
+    if (!project) return;
     const streamUrl = `/api/v1/share/${encodeURIComponent(token)}/tracks/${track.id}/stream`;
-    setNowPlaying({ track, streamUrl });
+    setNowPlaying({
+      track,
+      streamUrl,
+      projectName: project.name,
+      projectId: project.id,
+    });
   }
 
   function handlePlaybackStart(track: TrackSummary) {
@@ -46,23 +65,25 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
 
   if (error) {
     return (
-      <section className="vault-card">
-        <h2>Shared project unavailable</h2>
-        <p>{error}</p>
-        <p style={{ marginTop: "0.75rem" }}>
-          <a className="text-link" href="/">
-            Open DEMOS VAULT home
+      <div className="shared-page-shell">
+        <div className="empty-state-box">
+          <h2>Shared project unavailable</h2>
+          <p>{error}</p>
+          <a className="pill-secondary-btn" href="/">
+            Open [demos]
           </a>
-        </p>
-      </section>
+        </div>
+      </div>
     );
   }
 
   if (!project) {
     return (
-      <section className="vault-card">
-        <p>Loading shared project...</p>
-      </section>
+      <div className="shared-page-shell">
+        <div className="empty-state-box">
+          <p>Loading release...</p>
+        </div>
+      </div>
     );
   }
 
@@ -71,53 +92,112 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
     : -1;
 
   return (
-    <>
-      <section className="project-detail">
-        <div className="vault-card">
-          <span className="privacy-badge">Shared by {project.owner_display_name}</span>
-          <h2 style={{ marginTop: "0.65rem" }}>{project.name}</h2>
-          {project.description && <p>{project.description}</p>}
+    <div className="shared-page-shell">
+      <header className="shared-topbar">
+        <a className="brand-mark" href="/">
+          [demos]
+        </a>
+        <span className="status-tag live">
+          <LinkIcon size={12} />
+          Private share
+        </span>
+      </header>
 
-          <label className="field" style={{ marginTop: "1rem", maxWidth: "340px" }}>
-            <span>Your name (optional, shown to {project.owner_display_name})</span>
+      <section className="project-hero">
+        <ProjectCover
+          id={project.id}
+          name={project.name}
+          size="lg"
+          onPlayClick={project.tracks.length > 0 ? () => startTrack(project.tracks[0]) : undefined}
+        />
+
+        <div className="project-hero-meta">
+          <span className="mono-caption">SHARED BY {project.owner_display_name.toUpperCase()}</span>
+          <h1>{project.name}</h1>
+          {project.description && <p className="hero-description">{project.description}</p>}
+
+          <div className="shared-hero-controls">
+            <button
+              type="button"
+              className="pill-primary-btn"
+              disabled={project.tracks.length === 0}
+              onClick={() => {
+                if (project.tracks.length > 0) startTrack(project.tracks[0]);
+              }}
+            >
+              <PlayIcon size={14} />
+              Play release
+            </button>
             <input
               type="text"
+              className="listener-name-input"
               value={listenerName}
               onChange={(e) => setListenerName(e.target.value)}
-              placeholder="e.g. Alex (Mix)"
+              placeholder="Your name (optional, visible to artist)"
               maxLength={120}
             />
-          </label>
+          </div>
+        </div>
+      </section>
+
+      <section className="tracklist-panel">
+        <div className="tracklist-header">
+          <span>#</span>
+          <span>TITLE</span>
+          <span>FORMAT</span>
+          <span className="align-right">TIME</span>
+          <span />
         </div>
 
-        <div className="vault-card">
-          <h3>Tracks ({project.tracks.length})</h3>
-          {project.tracks.length === 0 ? (
+        {project.tracks.length === 0 ? (
+          <div className="empty-state-box">
             <p>No tracks are available in this shared project yet.</p>
-          ) : (
-            <ul className="track-list">
-              {project.tracks.map((track, idx) => {
-                const isPlaying = nowPlaying?.track.id === track.id;
-                return (
-                  <li key={track.id} className={isPlaying ? "track-row active" : "track-row"}>
-                    <div className="track-info">
-                      <span className="muted-tag">{idx + 1}.</span>
-                      <strong>{track.title}</strong>
-                      <span className="muted-tag">{formatDuration(track.duration_seconds)}</span>
-                    </div>
+          </div>
+        ) : (
+          <ul className="studio-tracklist">
+            {project.tracks.map((track, idx) => {
+              const isPlaying = nowPlaying?.track.id === track.id;
+              return (
+                <li
+                  key={track.id}
+                  className={isPlaying ? "studio-track-row active" : "studio-track-row"}
+                >
+                  <button
+                    type="button"
+                    className="track-play-cell"
+                    onClick={() => startTrack(track)}
+                    aria-label={`Play ${track.title}`}
+                  >
+                    <span className="track-index">{String(idx + 1).padStart(2, "0")}</span>
+                    <span className="track-hover-play">
+                      <PlayIcon size={13} />
+                    </span>
+                  </button>
+
+                  <div className="track-title-cell">
                     <button
                       type="button"
-                      className="primary-btn"
+                      className="track-title-btn"
                       onClick={() => startTrack(track)}
                     >
-                      {isPlaying ? "Playing" : "Play"}
+                      {track.title}
                     </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+                  </div>
+
+                  <div className="track-format-cell">
+                    <span className="format-pill">{formatFormatBadge(track.mime_type)}</span>
+                  </div>
+
+                  <span className="mono-caption align-right">
+                    {formatDuration(track.duration_seconds)}
+                  </span>
+
+                  <span />
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
 
       <AudioPlayerBar
@@ -134,6 +214,6 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
         }}
         onPlaybackStart={handlePlaybackStart}
       />
-    </>
+    </div>
   );
 }

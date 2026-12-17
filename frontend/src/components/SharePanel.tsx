@@ -9,13 +9,22 @@ import {
   type ListenActivityItem,
   type ShareLinkSummary,
 } from "../api/client";
+import { LinkIcon, TrashIcon, XIcon } from "./Icons";
 
 interface SharePanelProps {
   projectId: string;
+  projectName: string;
+  onClose: () => void;
   onShareStateChanged: () => void;
 }
 
-export function SharePanel({ projectId, onShareStateChanged }: SharePanelProps) {
+export function SharePanel({
+  projectId,
+  projectName,
+  onClose,
+  onShareStateChanged,
+}: SharePanelProps) {
+  const [tab, setTab] = useState<"links" | "activity">("links");
   const [links, setLinks] = useState<ShareLinkSummary[]>([]);
   const [activity, setActivity] = useState<ListenActivityItem[]>([]);
   const [label, setLabel] = useState("");
@@ -91,108 +100,154 @@ export function SharePanel({ projectId, onShareStateChanged }: SharePanelProps) 
   }
 
   return (
-    <div className="share-grid">
-      <section className="vault-card">
-        <h3>Share Links</h3>
-        <p className="share-help">
-          Create a private review link to send to collaborators without sharing audio files directly.
-        </p>
-
-        {error && <p className="form-error">{error}</p>}
-
-        <form className="inline-form" onSubmit={handleCreateLink}>
-          <input
-            type="text"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder="Recipient / label (e.g. Mix engineer)"
-            maxLength={120}
-          />
-          <button type="submit" className="primary-btn">
-            Generate link
+    <div className="modal-backdrop" onClick={onClose}>
+      <aside className="drawer-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="drawer-header">
+          <div>
+            <span className="eyebrow-label">SHARE PROJECT</span>
+            <h3>{projectName}</h3>
+          </div>
+          <button type="button" className="icon-circle-btn" onClick={onClose} aria-label="Close">
+            <XIcon size={16} />
           </button>
-        </form>
+        </div>
 
-        {latestUrl && (
-          <div className="created-link-box">
-            <span className="muted-tag">Copy now (token is hashed in storage):</span>
-            <div className="created-link-row">
-              <input type="text" readOnly value={latestUrl} />
-              <button type="button" className="secondary-btn" onClick={() => void handleCopy()}>
-                {copied ? "Copied!" : "Copy"}
+        <div className="segmented-tabs">
+          <button
+            type="button"
+            className={tab === "links" ? "seg-tab active" : "seg-tab"}
+            onClick={() => setTab("links")}
+          >
+            Share links ({links.filter((l) => l.is_active).length})
+          </button>
+          <button
+            type="button"
+            className={tab === "activity" ? "seg-tab active" : "seg-tab"}
+            onClick={() => setTab("activity")}
+          >
+            Listeners ({activity.length})
+          </button>
+        </div>
+
+        {error && <div className="error-banner">{error}</div>}
+
+        {tab === "links" ? (
+          <div className="drawer-body">
+            <p className="muted-copy">
+              Send a private link so collaborators can listen without downloading source files.
+            </p>
+
+            <form className="inline-form" onSubmit={handleCreateLink}>
+              <input
+                type="text"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="Label (e.g. Mix notes, A&R)"
+                maxLength={120}
+              />
+              <button type="submit" className="pill-primary-btn">
+                <LinkIcon size={14} />
+                Create link
               </button>
+            </form>
+
+            {latestUrl && (
+              <div className="created-link-box">
+                <span className="mono-caption">READY TO SHARE — COPY NOW</span>
+                <div className="created-link-row">
+                  <input type="text" readOnly value={latestUrl} />
+                  <button
+                    type="button"
+                    className="pill-secondary-btn"
+                    onClick={() => void handleCopy()}
+                  >
+                    {copied ? "Copied" : "Copy"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="drawer-list">
+              {links.length === 0 ? (
+                <div className="empty-state-compact">No share links created yet.</div>
+              ) : (
+                links.map((link) => (
+                  <div key={link.id} className="drawer-row">
+                    <div>
+                      <div className="row-title-line">
+                        <strong>{link.label || "Untitled link"}</strong>
+                        <span className={link.is_active ? "status-tag live" : "status-tag"}>
+                          {link.is_active ? "Active" : "Revoked"}
+                        </span>
+                      </div>
+                      <span className="mono-caption">
+                        Created {new Date(link.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="pill-ghost-btn"
+                        onClick={() => void handleToggle(link)}
+                      >
+                        {link.is_active ? "Revoke" : "Restore"}
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-ghost-btn"
+                        title="Delete link"
+                        onClick={() => void handleDelete(link.id)}
+                      >
+                        <TrashIcon size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="drawer-body">
+            <div className="activity-header-row">
+              <p className="muted-copy">Playback events from shared links.</p>
+              <button
+                type="button"
+                className="pill-ghost-btn"
+                onClick={() => void loadSharingData()}
+              >
+                Refresh
+              </button>
+            </div>
+            <div className="drawer-list">
+              {activity.length === 0 ? (
+                <div className="empty-state-compact">
+                  No listens recorded yet. Share a link to track plays here.
+                </div>
+              ) : (
+                activity.map((entry) => (
+                  <div key={entry.id} className="drawer-row">
+                    <div>
+                      <strong>{entry.listener_display}</strong>
+                      <div className="muted-copy">
+                        played &ldquo;{entry.track_title}&rdquo;
+                        {entry.share_link_label ? ` · ${entry.share_link_label}` : ""}
+                      </div>
+                    </div>
+                    <span className="mono-caption">
+                      {new Date(entry.played_at).toLocaleString([], {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         )}
-
-        {links.length === 0 ? (
-          <p className="empty-hint" style={{ marginTop: "0.75rem" }}>
-            No share links generated yet.
-          </p>
-        ) : (
-          <ul className="track-list" style={{ marginTop: "0.75rem" }}>
-            {links.map((link) => (
-              <li key={link.id} className="track-row">
-                <div>
-                  <strong>{link.label || "Untitled link"}</strong>
-                  <div className="muted-tag">
-                    {link.is_active ? "Active" : "Revoked"} ·{" "}
-                    {new Date(link.created_at).toLocaleDateString()}
-                  </div>
-                </div>
-                <div className="track-actions">
-                  <button
-                    type="button"
-                    className="secondary-btn"
-                    onClick={() => void handleToggle(link)}
-                  >
-                    {link.is_active ? "Revoke" : "Restore"}
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title="Delete share link"
-                    onClick={() => void handleDelete(link.id)}
-                  >
-                    ×
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="vault-card">
-        <div className="project-card-top">
-          <h3>Listener Activity</h3>
-          <button type="button" className="secondary-btn" onClick={() => void loadSharingData()}>
-            Refresh
-          </button>
-        </div>
-        {activity.length === 0 ? (
-          <p className="empty-hint" style={{ marginTop: "0.5rem" }}>
-            No listens recorded on shared links yet.
-          </p>
-        ) : (
-          <ul className="track-list" style={{ marginTop: "0.5rem" }}>
-            {activity.map((entry) => (
-              <li key={entry.id} className="track-row">
-                <div>
-                  <strong>{entry.listener_display}</strong>
-                  <div className="muted-tag">
-                    played &ldquo;{entry.track_title}&rdquo;
-                    {entry.share_link_label ? ` via ${entry.share_link_label}` : ""}
-                  </div>
-                </div>
-                <span className="muted-tag">
-                  {new Date(entry.played_at).toLocaleString()}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      </aside>
     </div>
   );
 }
