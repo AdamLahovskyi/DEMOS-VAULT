@@ -1,4 +1,4 @@
-import { DragEvent, useRef, useState } from "react";
+import { DragEvent, useEffect, useRef, useState } from "react";
 
 import { uploadTrackWithProgress, type TrackSummary } from "../api/client";
 import { extractDroppedFiles } from "../utils/dropEntries";
@@ -28,6 +28,12 @@ export function DropUploadZone({ projectId, onTrackUploaded }: DropUploadZonePro
   const [queue, setQueue] = useState<UploadItemState[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (folderInputRef.current) {
+      folderInputRef.current.webkitdirectory = true;
+    }
+  }, []);
 
   async function processFiles(rawFiles: File[]) {
     const files = rawFiles.filter((file) => file.size > 0 && isLikelyAudio(file));
@@ -141,8 +147,6 @@ export function DropUploadZone({ projectId, onTrackUploaded }: DropUploadZonePro
           ref={folderInputRef}
           type="file"
           multiple
-          // @ts-expect-error webkitdirectory is supported by Chromium/Firefox/Safari desktop browsers
-          webkitdirectory=""
           hidden
           onChange={(event) => {
             const files = Array.from(event.target.files ?? []);
