@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "demos-vault-backend"
+version = "0.1.0"
+description = "Private music workspace API for DEMOS VAULT"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.14.0",
+    "boto3>=1.35.0",
+    "fastapi>=0.115.0",
+    "filetype>=1.2.0",
+    "psycopg[binary]>=3.2.0",
+    "pwdlib[argon2]>=0.2.1",
+    "pydantic-settings>=2.6.0",
+    "pyjwt>=2.10.0",
+    "python-multipart>=0.0.17",
+    "sqlalchemy>=2.0.36",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx>=0.28.0",
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
