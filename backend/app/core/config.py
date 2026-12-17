@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     api_prefix: str = "/api/v1"
     secret_key: str = "dev-insecure-secret-change-in-production"
+    access_token_expire_minutes: int = 60 * 24 * 7
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:8080"]
 
     database_url: str = (
