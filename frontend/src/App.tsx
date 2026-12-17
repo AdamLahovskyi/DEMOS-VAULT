@@ -9,6 +9,7 @@ import {
   type User,
 } from "./api/client";
 import { AuthForm } from "./components/AuthForm";
+import { LibraryWorkspace } from "./components/LibraryWorkspace";
 
 export function App() {
   const [health, setHealth] = useState<HealthPayload | null>(null);
@@ -75,20 +76,7 @@ export function App() {
           <p>Restoring your session...</p>
         </section>
       ) : user ? (
-        <section className="vault-grid">
-          <article className="vault-card">
-            <h2>Signed in as {user.display_name}</h2>
-            <p>{user.email} — your private library is isolated and ready for projects & folders.</p>
-          </article>
-          <article className="vault-card">
-            <h2>Projects & Folders (Next)</h2>
-            <p>Organize work-in-progress tracks into projects and nested folders.</p>
-          </article>
-          <article className="vault-card">
-            <h2>Desktop Drop & Share Links (Next)</h2>
-            <p>Upload audio files directly to private MinIO storage and track collaborator listens.</p>
-          </article>
-        </section>
+        <LibraryWorkspace user={user} />
       ) : (
         <AuthForm onAuthenticated={setUser} />
       )}
