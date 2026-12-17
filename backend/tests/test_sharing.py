@@ -1,6 +1,7 @@
 import io
 import struct
 import wave
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -70,7 +71,7 @@ def test_share_link_lifecycle_listen_tracking_and_revocation(
     raw_token = link_data["share_token"]
     link_id = link_data["id"]
 
-    stored_link = db_session.scalar(select(ShareLink).where(ShareLink.id == link_id))
+    stored_link = db_session.scalar(select(ShareLink).where(ShareLink.id == UUID(link_id)))
     assert stored_link is not None
     assert stored_link.token_hash != raw_token
 

@@ -3,7 +3,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -282,7 +282,7 @@ def stream_shared_track(
 def record_shared_listen(
     token: str,
     track_id: UUID,
-    payload: ListenEventCreate | None = None,
+    payload: ListenEventCreate | None = Body(default=None),
     current_user: User | None = Depends(get_optional_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, int]:

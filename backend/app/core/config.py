@@ -23,8 +23,8 @@ class Settings(BaseSettings):
 
     minio_endpoint: str = "http://localhost:9000"
     minio_public_endpoint: str = "http://localhost:9000"
-    minio_root_user: str = "minioadmin"
-    minio_root_password: str = "minioadmin123"
+    minio_root_user: str = "rustfsadmin"
+    minio_root_password: str = "rustfsadmin123"
     minio_bucket: str = "demos-vault-audio"
     minio_region: str = "us-east-1"
     minio_use_ssl: bool = False
