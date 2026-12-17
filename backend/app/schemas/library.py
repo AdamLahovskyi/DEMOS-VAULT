@@ -117,3 +117,24 @@ class ProjectDetailResponse(ProjectSummaryResponse):
     """Full project detail including ordered tracks."""
 
     tracks: list[TrackSummaryResponse] = []
+
+
+class TrackUpdate(BaseModel):
+    """Payload to rename or reorder a track within its project."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    position: int | None = Field(default=None, ge=0)
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _strip_required(value, "Track title")
+
+
+class StreamTokenResponse(BaseModel):
+    """Short-lived signed stream URL for HTML5 audio playback."""
+
+    stream_url: str
+    expires_in_seconds: int = 900
