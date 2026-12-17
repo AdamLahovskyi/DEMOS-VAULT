@@ -1,7 +1,8 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -53,6 +54,7 @@ def _to_project_summary(db: Session, project: Project) -> ProjectSummaryResponse
         select(ShareLink.id).where(
             ShareLink.project_id == project.id,
             ShareLink.is_active.is_(True),
+            or_(ShareLink.expires_at.is_(None), ShareLink.expires_at > datetime.now(UTC)),
         )
     )
     return ProjectSummaryResponse(
