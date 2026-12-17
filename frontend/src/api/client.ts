@@ -19,6 +19,44 @@ export interface HealthPayload {
   environment: string;
 }
 
+export interface Folder {
+  id: string;
+  owner_id: string;
+  parent_id: string | null;
+  name: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TrackSummary {
+  id: string;
+  project_id: string;
+  title: string;
+  duration_seconds: number | null;
+  mime_type: string | null;
+  file_size_bytes: number | null;
+  position: number;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectSummary {
+  id: string;
+  owner_id: string;
+  folder_id: string | null;
+  name: string;
+  description: string | null;
+  track_count: number;
+  is_shared: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  tracks: TrackSummary[];
+}
+
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_STORAGE_KEY);
 }
@@ -31,7 +69,7 @@ export function setStoredToken(token: string | null): void {
   }
 }
 
-async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const token = getStoredToken();
   if (token && !headers.has("Authorization")) {
@@ -57,6 +95,9 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new Error(message);
   }
 
+  if (response.status === 204) {
+    return undefined as T;
+  }
   return (await response.json()) as T;
 }
 
@@ -84,4 +125,77 @@ export function login(payload: { email: string; password: string }): Promise<Tok
 
 export function getMe(): Promise<User> {
   return apiRequest<User>("/auth/me");
+}
+
+export function listFolders(): Promise<Folder[]> {
+  return apiRequest<Folder[]>("/folders");
+}
+
+export function createFolder(payload: {
+  name: string;
+  parent_id?: string | null;
+}): Promise<Folder> {
+  return apiRequest<Folder>("/folders", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateFolder(
+  folderId: string,
+  payload: { name?: string; parent_id?: string | null; clear_parent?: boolean },
+): Promise<Folder> {
+  return apiRequest<Folder>(`/folders/${folderId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteFolder(folderId: string): Promise<void> {
+  return apiRequest<void>(`/folders/${folderId}`, { method: "DELETE" });
+}
+
+export function listProjects(params?: {
+  folder_id?: string;
+  unfiled?: boolean;
+}): Promise<ProjectSummary[]> {
+  const search = new URLSearchParams();
+  if (params?.folder_id) search.set("folder_id", params.folder_id);
+  if (params?.unfiled) search.set("unfiled", "true");
+  const suffix = search.toString() ? `?${search.toString()}` : "";
+  return apiRequest<ProjectSummary[]>(`/projects${suffix}`);
+}
+
+export function createProject(payload: {
+  name: string;
+  description?: string;
+  folder_id?: string | null;
+}): Promise<ProjectSummary> {
+  return apiRequest<ProjectSummary>("/projects", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getProjectDetail(projectId: string): Promise<ProjectDetail> {
+  return apiRequest<ProjectDetail>(`/projects/${projectId}`);
+}
+
+export function updateProject(
+  projectId: string,
+  payload: {
+    name?: string;
+    description?: string;
+    folder_id?: string | null;
+    clear_folder?: boolean;
+  },
+): Promise<ProjectSummary> {
+  return apiRequest<ProjectSummary>(`/projects/${projectId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteProject(projectId: string): Promise<void> {
+  return apiRequest<void>(`/projects/${projectId}`, { method: "DELETE" });
 }
