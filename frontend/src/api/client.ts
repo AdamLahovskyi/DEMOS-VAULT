@@ -199,3 +199,65 @@ export function updateProject(
 export function deleteProject(projectId: string): Promise<void> {
   return apiRequest<void>(`/projects/${projectId}`, { method: "DELETE" });
 }
+
+export function uploadTrackWithProgress(
+  projectId: string,
+  file: File,
+  onProgress: (percent: number) => void,
+): Promise<TrackSummary> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/v1/projects/${projectId}/tracks/upload`);
+    const token = getStoredToken();
+    if (token) {
+      xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(JSON.parse(xhr.responseText) as TrackSummary);
+        return;
+      }
+      let message = `Upload failed (${xhr.status})`;
+      try {
+        const parsed = JSON.parse(xhr.responseText) as { detail?: string };
+        if (parsed.detail) message = parsed.detail;
+      } catch {
+        // ignore
+      }
+      reject(new Error(message));
+    };
+
+    xhr.onerror = () => reject(new Error("Network error during upload"));
+
+    const formData = new FormData();
+    formData.append("file", file);
+    xhr.send(formData);
+  });
+}
+
+export function getTrackStreamUrl(trackId: string): Promise<{ stream_url: string }> {
+  return apiRequest<{ stream_url: string }>(`/tracks/${trackId}/stream-token`, {
+    method: "POST",
+  });
+}
+
+export function updateTrack(
+  trackId: string,
+  payload: { title?: string; position?: number },
+): Promise<TrackSummary> {
+  return apiRequest<TrackSummary>(`/tracks/${trackId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteTrack(trackId: string): Promise<void> {
+  return apiRequest<void>(`/tracks/${trackId}`, { method: "DELETE" });
+}

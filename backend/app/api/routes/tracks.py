@@ -1,0 +1,222 @@
+import tempfile
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user, get_optional_current_user
+from app.core.config import settings
+from app.core.security import create_stream_token, decode_stream_token
+from app.db.session import get_db
+from app.models import Project, Track, TrackStatus, User
+from app.schemas.library import StreamTokenResponse, TrackSummaryResponse, TrackUpdate
+from app.services.audio import AudioValidationError, validate_audio_file
+from app.services.storage import StorageBackend, get_storage
+from app.services.streaming import stream_track_response
+
+router = APIRouter(tags=["tracks"])
+
+
+def _get_owned_project(db: Session, project_id: UUID, owner_id: UUID) -> Project:
+    project = db.scalar(
+        select(Project).where(Project.id == project_id, Project.owner_id == owner_id)
+    )
+    if project is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project not found",
+        )
+    return project
+
+
+def _get_owned_track(db: Session, track_id: UUID, owner_id: UUID) -> Track:
+    track = db.scalar(
+        select(Track).where(Track.id == track_id, Track.owner_id == owner_id)
+    )
+    if track is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Track not found",
+        )
+    return track
+
+
+def _derive_track_title(filename: str | None, explicit_title: str | None) -> str:
+    if explicit_title and explicit_title.strip():
+        return explicit_title.strip()[:255]
+    stem = Path(filename or "Untitled Track").stem.strip()
+    return (stem or "Untitled Track")[:255]
+
+
+@router.post(
+    "/projects/{project_id}/tracks/upload",
+    response_model=TrackSummaryResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_track(
+    project_id: UUID,
+    file: UploadFile = File(...),
+    title: str | None = Form(default=None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+) -> TrackSummaryResponse:
+    """Validate and upload an audio file into a project's private object storage."""
+    project = _get_owned_project(db, project_id, current_user.id)
+    max_bytes = settings.max_audio_file_size_mb * 1024 * 1024
+    track_id = uuid4()
+
+    temp_path: Path | None = None
+    total_bytes = 0
+    try:
+        with tempfile.NamedTemporaryFile(delete=False) as tmp:
+            temp_path = Path(tmp.name)
+            while chunk := await file.read(1024 * 1024):
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        detail=f"File exceeds {settings.max_audio_file_size_mb} MB limit",
+                    )
+                tmp.write(chunk)
+    finally:
+        await file.close()
+
+    try:
+        if total_bytes == 0 or temp_path is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded audio file is empty",
+            )
+
+        try:
+            metadata = validate_audio_file(temp_path, file.filename or "upload.bin")
+        except AudioValidationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail=str(exc),
+            ) from exc
+
+        storage_key = (
+            f"users/{current_user.id}/projects/{project.id}/{track_id}.{metadata.extension}"
+        )
+        storage.upload_file(storage_key, temp_path, metadata.mime_type)
+
+        next_position = (
+            db.scalar(
+                select(func.coalesce(func.max(Track.position), -1)).where(
+                    Track.project_id == project.id
+                )
+            )
+            + 1
+        )
+        track = Track(
+            id=track_id,
+            project_id=project.id,
+            owner_id=current_user.id,
+            title=_derive_track_title(file.filename, title),
+            storage_key=storage_key,
+            duration_seconds=metadata.duration_seconds,
+            mime_type=metadata.mime_type,
+            file_size_bytes=total_bytes,
+            position=next_position,
+            status=TrackStatus.READY,
+        )
+        try:
+            db.add(track)
+            db.commit()
+            db.refresh(track)
+        except Exception:
+            storage.delete_object(storage_key)
+            raise
+
+        return TrackSummaryResponse.model_validate(track)
+    finally:
+        if temp_path is not None and temp_path.exists():
+            temp_path.unlink(missing_ok=True)
+
+
+@router.post("/tracks/{track_id}/stream-token", response_model=StreamTokenResponse)
+def issue_stream_token(
+    track_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> StreamTokenResponse:
+    """Issue a short-lived signed URL for browser audio playback."""
+    track = _get_owned_track(db, track_id, current_user.id)
+    if track.status != TrackStatus.READY:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Track is not ready for playback",
+        )
+    token = create_stream_token(current_user.id, track.id)
+    return StreamTokenResponse(
+        stream_url=f"{settings.api_prefix}/tracks/{track.id}/stream?token={token}",
+        expires_in_seconds=900,
+    )
+
+
+@router.get("/tracks/{track_id}/stream")
+def stream_owned_track(
+    track_id: UUID,
+    token: str | None = Query(default=None),
+    range_header: str | None = Header(default=None, alias="Range"),
+    current_user: User | None = Depends(get_optional_current_user),
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+) -> StreamingResponse:
+    """Stream an owned track using HTTP byte-range requests."""
+    owner_id: UUID | None = current_user.id if current_user is not None else None
+    if owner_id is None and token is not None:
+        owner_id = decode_stream_token(token, expected_track_id=track_id)
+
+    if owner_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required",
+        )
+
+    track = _get_owned_track(db, track_id, owner_id)
+    if track.status != TrackStatus.READY:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Track is not ready for playback",
+        )
+
+    return stream_track_response(track, storage, range_header)
+
+
+@router.patch("/tracks/{track_id}", response_model=TrackSummaryResponse)
+def update_track(
+    track_id: UUID,
+    payload: TrackUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TrackSummaryResponse:
+    """Rename or reorder a track owned by the current user."""
+    track = _get_owned_track(db, track_id, current_user.id)
+    if payload.title is not None:
+        track.title = payload.title
+    if payload.position is not None:
+        track.position = payload.position
+    db.commit()
+    db.refresh(track)
+    return TrackSummaryResponse.model_validate(track)
+
+
+@router.delete("/tracks/{track_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_track(
+    track_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+) -> None:
+    """Delete a track record and remove its object from storage."""
+    track = _get_owned_track(db, track_id, current_user.id)
+    storage_key = track.storage_key
+    db.delete(track)
+    db.commit()
+    storage.delete_object(storage_key)

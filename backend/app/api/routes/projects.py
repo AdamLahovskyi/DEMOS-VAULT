@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.db.session import get_db
-from app.models import Folder, Project, ShareLink, Track, User
+from app.models import Folder, Project, ShareLink, Track, TrackStatus, User
 from app.schemas.library import (
     ProjectCreate,
     ProjectDetailResponse,
@@ -14,6 +14,7 @@ from app.schemas.library import (
     ProjectUpdate,
     TrackSummaryResponse,
 )
+from app.services.storage import StorageBackend, get_storage
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -43,7 +44,10 @@ def _verify_owned_folder(db: Session, folder_id: UUID, owner_id: UUID) -> None:
 
 def _to_project_summary(db: Session, project: Project) -> ProjectSummaryResponse:
     track_count = db.scalar(
-        select(func.count(Track.id)).where(Track.project_id == project.id)
+        select(func.count(Track.id)).where(
+            Track.project_id == project.id,
+            Track.status == TrackStatus.READY,
+        )
     ) or 0
     active_share = db.scalar(
         select(ShareLink.id).where(
@@ -116,7 +120,7 @@ def get_project_detail(
     summary = _to_project_summary(db, project)
     tracks = db.scalars(
         select(Track)
-        .where(Track.project_id == project.id)
+        .where(Track.project_id == project.id, Track.status == TrackStatus.READY)
         .order_by(Track.position.asc(), Track.created_at.asc())
     ).all()
     return ProjectDetailResponse(
@@ -158,8 +162,14 @@ def delete_project(
     project_id: UUID,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
 ) -> None:
-    """Delete an owned project and its dependent records."""
+    """Delete an owned project, its database records, and stored audio objects."""
     project = _get_owned_project(db, project_id, current_user.id)
+    storage_keys = list(
+        db.scalars(select(Track.storage_key).where(Track.project_id == project.id)).all()
+    )
     db.delete(project)
     db.commit()
+    for key in storage_keys:
+        storage.delete_object(key)

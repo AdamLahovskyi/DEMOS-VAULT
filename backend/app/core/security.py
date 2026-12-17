@@ -52,3 +52,42 @@ def decode_access_token(token: str) -> UUID | None:
         return UUID(sub)
     except ValueError:
         return None
+
+
+def create_stream_token(
+    user_id: UUID,
+    track_id: UUID,
+    expires_delta: timedelta | None = None,
+) -> str:
+    """Create a short-lived token scoped to streaming a single private track."""
+    expire = datetime.now(UTC) + (expires_delta or timedelta(minutes=15))
+    payload = {
+        "sub": str(user_id),
+        "track_id": str(track_id),
+        "type": "stream",
+        "exp": expire,
+    }
+    return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
+
+
+def decode_stream_token(token: str, expected_track_id: UUID) -> UUID | None:
+    """Validate a track-scoped stream token, returning the owner UUID if valid."""
+    try:
+        payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
+    except InvalidTokenError:
+        return None
+
+    if payload.get("type") != "stream":
+        return None
+
+    if payload.get("track_id") != str(expected_track_id):
+        return None
+
+    sub = payload.get("sub")
+    if not isinstance(sub, str):
+        return None
+
+    try:
+        return UUID(sub)
+    except ValueError:
+        return None
