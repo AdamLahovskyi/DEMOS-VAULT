@@ -7,7 +7,7 @@ Self-hosted private music workspace for artists, producers, and collaborators.
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, FFmpeg (`ffprobe`), Argon2id (`pwdlib`), JWT (`pyjwt`)
 - **Frontend:** React, TypeScript, Vite
 - **Database:** PostgreSQL 16
-- **Object Storage:** MinIO (S3-compatible, private bucket by default)
+- **Object Storage:** RustFS (S3-compatible, private bucket auto-created by backend)
 - **Reverse Proxy:** Caddy (automatic HTTPS for personal-server deployment)
 
 ## MVP Capabilities
@@ -37,9 +37,9 @@ Self-hosted private music workspace for artists, producers, and collaborators.
    ```bash
    cp .env.example .env
    ```
-2. Start PostgreSQL and MinIO:
+2. Start PostgreSQL and RustFS (S3 object storage):
    ```bash
-   docker compose up -d postgres minio minio-init
+   docker compose up -d postgres s3
    ```
 3. Run migrations, tests, and the backend API:
    ```bash

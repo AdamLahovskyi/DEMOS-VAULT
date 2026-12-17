@@ -34,13 +34,34 @@ class StorageBackend(Protocol):
 
 
 class S3ObjectStorage:
-    """S3-compatible object storage backend targeting MinIO."""
+    """S3-compatible object storage backend targeting RustFS/MinIO."""
 
     def __init__(self, client: BaseClient, bucket: str) -> None:
         self._client = client
         self._bucket = bucket
+        self._bucket_verified = False
+
+    def ensure_bucket(self) -> None:
+        """Create the private audio bucket on first access if it does not exist."""
+        if self._bucket_verified:
+            return
+        try:
+            self._client.head_bucket(Bucket=self._bucket)
+        except ClientError as exc:
+            code = str(exc.response.get("Error", {}).get("Code", ""))
+            if code in {"404", "NoSuchBucket", "NotFound"}:
+                try:
+                    self._client.create_bucket(Bucket=self._bucket)
+                except ClientError as create_exc:
+                    create_code = str(create_exc.response.get("Error", {}).get("Code", ""))
+                    if create_code not in {"BucketAlreadyOwnedByYou", "BucketAlreadyExists"}:
+                        raise
+            else:
+                raise
+        self._bucket_verified = True
 
     def upload_file(self, key: str, file_path: Path, content_type: str) -> None:
+        self.ensure_bucket()
         self._client.upload_file(
             str(file_path),
             self._bucket,
@@ -90,7 +111,7 @@ class S3ObjectStorage:
 
 @lru_cache(maxsize=1)
 def get_storage() -> StorageBackend:
-    """Return the configured S3/MinIO storage backend."""
+    """Return the configured S3/RustFS storage backend."""
     client = boto3.client(
         "s3",
         endpoint_url=settings.minio_endpoint,
