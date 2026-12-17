@@ -1,28 +1,46 @@
 import { useEffect, useState } from "react";
 
-interface HealthPayload {
-  status: string;
-  service: string;
-  environment: string;
-}
+import {
+  getHealth,
+  getMe,
+  getStoredToken,
+  setStoredToken,
+  type HealthPayload,
+  type User,
+} from "./api/client";
+import { AuthForm } from "./components/AuthForm";
 
 export function App() {
   const [health, setHealth] = useState<HealthPayload | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
 
   useEffect(() => {
-    fetch("/api/v1/health")
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-        return res.json() as Promise<HealthPayload>;
-      })
+    getHealth()
       .then(setHealth)
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : "Unable to reach API");
+        setApiError(err instanceof Error ? err.message : "Unable to reach API");
       });
+
+    if (!getStoredToken()) {
+      setCheckingSession(false);
+      return;
+    }
+
+    getMe()
+      .then(setUser)
+      .catch(() => {
+        setStoredToken(null);
+        setUser(null);
+      })
+      .finally(() => setCheckingSession(false));
   }, []);
+
+  function handleSignOut() {
+    setStoredToken(null);
+    setUser(null);
+  }
 
   return (
     <main className="vault-shell">
@@ -35,26 +53,45 @@ export function App() {
           </p>
         </div>
 
-        <div className="status-pill" data-online={Boolean(health)}>
-          <span className="status-dot" />
-          {health ? `API ${health.status} (${health.environment})` : error ? `API offline (${error})` : "Checking API..."}
+        <div className="header-actions">
+          <div className="status-pill" data-online={Boolean(health)}>
+            <span className="status-dot" />
+            {health
+              ? `API ${health.status} (${health.environment})`
+              : apiError
+                ? `API offline (${apiError})`
+                : "Checking API..."}
+          </div>
+          {user && (
+            <button type="button" className="secondary-btn" onClick={handleSignOut}>
+              Sign out
+            </button>
+          )}
         </div>
       </header>
 
-      <section className="vault-grid">
-        <article className="vault-card">
-          <h2>1. Private Library</h2>
-          <p>Organize work-in-progress tracks into projects and nested folders, private by default.</p>
-        </article>
-        <article className="vault-card">
-          <h2>2. Desktop Drop & Stream</h2>
-          <p>Drag-and-drop audio files or folders into S3-compatible private MinIO storage.</p>
-        </article>
-        <article className="vault-card">
-          <h2>3. Share & Listen Activity</h2>
-          <p>Generate revocable share links and track who listened to each demo.</p>
-        </article>
-      </section>
+      {checkingSession ? (
+        <section className="vault-card">
+          <p>Restoring your session...</p>
+        </section>
+      ) : user ? (
+        <section className="vault-grid">
+          <article className="vault-card">
+            <h2>Signed in as {user.display_name}</h2>
+            <p>{user.email} — your private library is isolated and ready for projects & folders.</p>
+          </article>
+          <article className="vault-card">
+            <h2>Projects & Folders (Next)</h2>
+            <p>Organize work-in-progress tracks into projects and nested folders.</p>
+          </article>
+          <article className="vault-card">
+            <h2>Desktop Drop & Share Links (Next)</h2>
+            <p>Upload audio files directly to private MinIO storage and track collaborator listens.</p>
+          </article>
+        </section>
+      ) : (
+        <AuthForm onAuthenticated={setUser} />
+      )}
     </main>
   );
 }
