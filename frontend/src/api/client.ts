@@ -258,6 +258,84 @@ export function updateTrack(
   });
 }
 
+export interface ShareLinkSummary {
+  id: string;
+  project_id: string;
+  label: string | null;
+  is_active: boolean;
+  expires_at: string | null;
+  created_at: string;
+}
+
+export interface ShareLinkCreated extends ShareLinkSummary {
+  share_token: string;
+  share_url: string;
+}
+
+export interface SharedProject {
+  id: string;
+  name: string;
+  description: string | null;
+  owner_display_name: string;
+  tracks: TrackSummary[];
+}
+
+export interface ListenActivityItem {
+  id: number;
+  track_id: string;
+  track_title: string;
+  listener_display: string;
+  share_link_label: string | null;
+  played_at: string;
+}
+
 export function deleteTrack(trackId: string): Promise<void> {
   return apiRequest<void>(`/tracks/${trackId}`, { method: "DELETE" });
+}
+
+export function createShareLink(
+  projectId: string,
+  payload: { label?: string; expires_in_hours?: number },
+): Promise<ShareLinkCreated> {
+  return apiRequest<ShareLinkCreated>(`/projects/${projectId}/share-links`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listShareLinks(projectId: string): Promise<ShareLinkSummary[]> {
+  return apiRequest<ShareLinkSummary[]>(`/projects/${projectId}/share-links`);
+}
+
+export function setShareLinkActive(linkId: string, isActive: boolean): Promise<ShareLinkSummary> {
+  return apiRequest<ShareLinkSummary>(`/share-links/${linkId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ is_active: isActive }),
+  });
+}
+
+export function deleteShareLink(linkId: string): Promise<void> {
+  return apiRequest<void>(`/share-links/${linkId}`, { method: "DELETE" });
+}
+
+export function getProjectActivity(projectId: string): Promise<ListenActivityItem[]> {
+  return apiRequest<ListenActivityItem[]>(`/projects/${projectId}/activity`);
+}
+
+export function getSharedProject(token: string): Promise<SharedProject> {
+  return apiRequest<SharedProject>(`/share/${encodeURIComponent(token)}`);
+}
+
+export function recordSharedListen(
+  token: string,
+  trackId: string,
+  listenerName?: string,
+): Promise<{ listen_event_id: number }> {
+  return apiRequest<{ listen_event_id: number }>(
+    `/share/${encodeURIComponent(token)}/tracks/${trackId}/listen`,
+    {
+      method: "POST",
+      body: JSON.stringify({ listener_name: listenerName || null }),
+    },
+  );
 }

@@ -10,12 +10,19 @@ import {
 } from "./api/client";
 import { AuthForm } from "./components/AuthForm";
 import { LibraryWorkspace } from "./components/LibraryWorkspace";
+import { SharedProjectView } from "./components/SharedProjectView";
+
+function getShareTokenFromPath(): string | null {
+  const match = window.location.pathname.match(/^\/share\/([^/]+)\/?$/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
 
 export function App() {
   const [health, setHealth] = useState<HealthPayload | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
+  const shareToken = getShareTokenFromPath();
 
   useEffect(() => {
     getHealth()
@@ -24,7 +31,7 @@ export function App() {
         setApiError(err instanceof Error ? err.message : "Unable to reach API");
       });
 
-    if (!getStoredToken()) {
+    if (shareToken || !getStoredToken()) {
       setCheckingSession(false);
       return;
     }
@@ -36,7 +43,7 @@ export function App() {
         setUser(null);
       })
       .finally(() => setCheckingSession(false));
-  }, []);
+  }, [shareToken]);
 
   function handleSignOut() {
     setStoredToken(null);
@@ -63,7 +70,7 @@ export function App() {
                 ? `API offline (${apiError})`
                 : "Checking API..."}
           </div>
-          {user && (
+          {!shareToken && user && (
             <button type="button" className="secondary-btn" onClick={handleSignOut}>
               Sign out
             </button>
@@ -71,7 +78,9 @@ export function App() {
         </div>
       </header>
 
-      {checkingSession ? (
+      {shareToken ? (
+        <SharedProjectView token={shareToken} />
+      ) : checkingSession ? (
         <section className="vault-card">
           <p>Restoring your session...</p>
         </section>
