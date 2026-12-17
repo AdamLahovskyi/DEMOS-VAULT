@@ -19,6 +19,7 @@ import {
 } from "../api/client";
 import { AudioPlayerBar, type PlayableTrack } from "./AudioPlayerBar";
 import { DropUploadZone } from "./DropUploadZone";
+import { SharePanel } from "./SharePanel";
 
 type LibraryFilter = { kind: "all" } | { kind: "unfiled" } | { kind: "folder"; folderId: string };
 
@@ -359,6 +360,14 @@ export function LibraryWorkspace({ user }: LibraryWorkspaceProps) {
                   </ul>
                 )}
               </div>
+
+              <SharePanel
+                projectId={selectedProject.id}
+                onShareStateChanged={() => {
+                  void handleOpenProject(selectedProject.id);
+                  void loadLibrary(filter);
+                }}
+              />
             </div>
           ) : (
             <>
