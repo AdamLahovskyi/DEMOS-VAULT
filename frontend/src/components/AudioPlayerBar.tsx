@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 
 import type { TrackSummary } from "../api/client";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon, VolumeIcon } from "./Icons";
@@ -18,6 +18,12 @@ interface AudioPlayerBarProps {
   onPrev: () => void;
   onNext: () => void;
   onPlaybackStart?: (track: TrackSummary) => void;
+  onPlayingChange?: (playing: boolean) => void;
+  controlRef?: MutableRefObject<PlayerControls | null>;
+}
+
+export interface PlayerControls {
+  toggle: () => void;
 }
 
 function formatTime(seconds: number): string {
@@ -34,6 +40,8 @@ export function AudioPlayerBar({
   onPrev,
   onNext,
   onPlaybackStart,
+  onPlayingChange,
+  controlRef,
 }: AudioPlayerBarProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -41,6 +49,25 @@ export function AudioPlayerBar({
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.9);
   const reportedTrackRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    onPlayingChange?.(playing);
+  }, [playing, onPlayingChange]);
+
+  useEffect(() => {
+    if (!controlRef) return;
+    controlRef.current = {
+      toggle: () => {
+        const audio = audioRef.current;
+        if (!audio) return;
+        if (audio.paused) void audio.play();
+        else audio.pause();
+      },
+    };
+    return () => {
+      controlRef.current = null;
+    };
+  }, [controlRef]);
 
   useEffect(() => {
     const audio = audioRef.current;

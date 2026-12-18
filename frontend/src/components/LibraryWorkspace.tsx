@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import {
   createFolder,
@@ -18,24 +18,31 @@ import {
   type TrackSummary,
   type User,
 } from "../api/client";
-import { AudioPlayerBar, type PlayableTrack } from "./AudioPlayerBar";
+import { formatRuntime, pluralize } from "../utils/format";
+import { ActionMenu, type ActionMenuEntry } from "./ActionMenu";
+import { AudioPlayerBar, type PlayableTrack, type PlayerControls } from "./AudioPlayerBar";
 import { BrandMark } from "./BrandMark";
+import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { DropUploadZone } from "./DropUploadZone";
 import {
   ArrowLeftIcon,
   DiscIcon,
   EditIcon,
   FolderIcon,
+  FolderInputIcon,
+  InboxIcon,
   LinkIcon,
-  LockIcon,
+  PauseIcon,
   PlayIcon,
   PlusIcon,
   SearchIcon,
   TrashIcon,
+  UploadIcon,
   XIcon,
 } from "./Icons";
 import { ProjectCover } from "./ProjectCover";
 import { SharePanel } from "./SharePanel";
+import { TrackList } from "./TrackList";
 
 type LibraryFilter = { kind: "all" } | { kind: "unfiled" } | { kind: "folder"; folderId: string };
 
@@ -45,30 +52,10 @@ interface LibraryWorkspaceProps {
   onSignOut: () => void;
 }
 
-function formatDuration(seconds: number | null): string {
-  if (seconds === null || !Number.isFinite(seconds)) return "--:--";
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
-
-function formatFormatBadge(mimeType: string | null): string {
-  if (!mimeType) return "AUDIO";
-  if (mimeType.includes("wav")) return "WAV";
-  if (mimeType.includes("flac")) return "FLAC";
-  if (mimeType.includes("mpeg")) return "MP3";
-  if (mimeType.includes("mp4") || mimeType.includes("aac")) return "M4A";
-  if (mimeType.includes("aiff")) return "AIFF";
-  if (mimeType.includes("ogg") || mimeType.includes("opus")) return "OGG";
-  return "AUDIO";
-}
-
-function formatTotalRuntime(tracks: TrackSummary[]): string {
-  const total = tracks.reduce((acc, item) => acc + (item.duration_seconds ?? 0), 0);
-  if (total <= 0) return "";
-  const mins = Math.floor(total / 60);
-  const secs = Math.floor(total % 60);
-  return `${mins}m ${secs}s`;
+interface QueueOwner {
+  id: string;
+  name: string;
+  tracks: TrackSummary[];
 }
 
 export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspaceProps) {
@@ -78,7 +65,11 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProject, setSelectedProject] = useState<ProjectDetail | null>(null);
   const [nowPlaying, setNowPlaying] = useState<PlayableTrack | null>(null);
+  const [queue, setQueue] = useState<TrackSummary[]>([]);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  const playerControls = useRef<PlayerControls | null>(null);
 
   const [newProjectModalOpen, setNewProjectModalOpen] = useState(false);
   const [newFolderModalOpen, setNewFolderModalOpen] = useState(false);
@@ -86,8 +77,6 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
   const [newProjectName, setNewProjectName] = useState("");
   const [newProjectDesc, setNewProjectDesc] = useState("");
 
-  const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
-  const [editingTrackTitle, setEditingTrackTitle] = useState("");
   const [editingProjectName, setEditingProjectName] = useState(false);
   const [projectNameDraft, setProjectNameDraft] = useState("");
 
@@ -108,7 +97,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
       setFolders(folderRows);
       setProjects(projectRows);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load library");
+      setError(err instanceof Error ? err.message : "Could not load the library");
     } finally {
       setLoading(false);
     }
@@ -117,6 +106,19 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
   useEffect(() => {
     void loadLibrary(filter);
   }, [filter, loadLibrary]);
+
+  const closeConfirm = useCallback(() => setConfirm(null), []);
+
+  function fail(fallback: string) {
+    return (err: unknown) => setError(err instanceof Error ? err.message : fallback);
+  }
+
+  async function refreshProject(projectId: string) {
+    const detail = await getProjectDetail(projectId);
+    setSelectedProject(detail);
+    if (nowPlaying?.projectId === projectId) setQueue(detail.tracks);
+    return detail;
+  }
 
   async function handleCreateFolder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -129,24 +131,30 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
       });
       setNewFolderName("");
       setNewFolderModalOpen(false);
-      await loadLibrary(filter);
+      setSelectedProject(null);
       setFilter({ kind: "folder", folderId: created.id });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not create folder");
+      fail("Could not create the folder")(err);
     }
   }
 
-  async function handleDeleteFolder(folderId: string) {
-    setError(null);
-    try {
-      await deleteFolder(folderId);
-      const nextFilter: LibraryFilter =
-        filter.kind === "folder" && filter.folderId === folderId ? { kind: "all" } : filter;
-      setFilter(nextFilter);
-      await loadLibrary(nextFilter);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not delete folder");
-    }
+  function askDeleteFolder(folder: Folder) {
+    setConfirm({
+      title: `Delete ${folder.name}?`,
+      body: "Its projects move back to the library. No tracks are deleted.",
+      confirmLabel: "Delete folder",
+      onConfirm: async () => {
+        try {
+          await deleteFolder(folder.id);
+          const nextFilter: LibraryFilter =
+            filter.kind === "folder" && filter.folderId === folder.id ? { kind: "all" } : filter;
+          setFilter(nextFilter);
+          await loadLibrary(nextFilter);
+        } catch (err: unknown) {
+          fail("Could not delete the folder")(err);
+        }
+      },
+    });
   }
 
   async function handleCreateProject(event: FormEvent<HTMLFormElement>) {
@@ -163,9 +171,9 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
       setNewProjectDesc("");
       setNewProjectModalOpen(false);
       await loadLibrary(filter);
-      setSelectedProject(await getProjectDetail(created.id));
+      await refreshProject(created.id);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not create project");
+      fail("Could not create the project")(err);
     }
   }
 
@@ -173,9 +181,10 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
     setError(null);
     setEditingProjectName(false);
     try {
-      setSelectedProject(await getProjectDetail(projectId));
+      await refreshProject(projectId);
+      window.scrollTo({ top: 0 });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not load project");
+      fail("Could not open the project")(err);
     }
   }
 
@@ -185,104 +194,117 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
     try {
       await updateProject(selectedProject.id, { name: projectNameDraft.trim() });
       setEditingProjectName(false);
-      setSelectedProject(await getProjectDetail(selectedProject.id));
+      await refreshProject(selectedProject.id);
       await loadLibrary(filter);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not rename project");
+      fail("Could not rename the project")(err);
     }
   }
 
-  async function handleMoveProject(projectId: string, folderId: string) {
+  async function handleMoveProject(projectId: string, folderId: string | null) {
     setError(null);
     try {
       await updateProject(
         projectId,
-        folderId === "" ? { clear_folder: true } : { folder_id: folderId },
+        folderId === null ? { clear_folder: true } : { folder_id: folderId },
       );
       await loadLibrary(filter);
-      if (selectedProject?.id === projectId) {
-        setSelectedProject(await getProjectDetail(projectId));
-      }
+      if (selectedProject?.id === projectId) await refreshProject(projectId);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not move project");
+      fail("Could not move the project")(err);
     }
   }
 
-  async function handleDeleteProject(projectId: string) {
-    setError(null);
-    try {
-      await deleteProject(projectId);
-      if (selectedProject?.id === projectId) {
-        setSelectedProject(null);
-      }
-      if (nowPlaying?.projectName && selectedProject?.id === projectId) {
-        setNowPlaying(null);
-      }
-      await loadLibrary(filter);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not delete project");
-    }
+  function askDeleteProject(project: { id: string; name: string; track_count: number }) {
+    setConfirm({
+      title: `Delete ${project.name}?`,
+      body:
+        project.track_count > 0
+          ? `${pluralize(project.track_count, "track")} and every share link for it are deleted for good.`
+          : "Every share link for it is deleted too.",
+      confirmLabel: "Delete project",
+      onConfirm: async () => {
+        try {
+          await deleteProject(project.id);
+          if (selectedProject?.id === project.id) setSelectedProject(null);
+          if (nowPlaying?.projectId === project.id) {
+            setNowPlaying(null);
+            setQueue([]);
+          }
+          await loadLibrary(filter);
+        } catch (err: unknown) {
+          fail("Could not delete the project")(err);
+        }
+      },
+    });
   }
 
-  async function handlePlayTrack(track: TrackSummary, projectName?: string, projectId?: string) {
+  async function handlePlayTrack(track: TrackSummary, owner: QueueOwner) {
     setError(null);
+    if (nowPlaying?.track.id === track.id) {
+      playerControls.current?.toggle();
+      return;
+    }
     try {
       const { stream_url } = await getTrackStreamUrl(track.id);
-      setNowPlaying({
-        track,
-        streamUrl: stream_url,
-        projectName: projectName ?? selectedProject?.name,
-        projectId: projectId ?? selectedProject?.id,
-      });
+      setQueue(owner.tracks);
+      setNowPlaying({ track, streamUrl: stream_url, projectName: owner.name, projectId: owner.id });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not start playback");
+      fail("Could not start playback")(err);
     }
   }
 
   async function handleQuickPlayProject(project: ProjectSummary) {
     try {
       const detail = await getProjectDetail(project.id);
-      setSelectedProject(detail);
-      if (detail.tracks.length > 0) {
-        await handlePlayTrack(detail.tracks[0], detail.name, detail.id);
-      }
+      if (detail.tracks.length > 0) await handlePlayTrack(detail.tracks[0], detail);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not play project");
+      fail("Could not play the project")(err);
     }
   }
 
-  async function handleSaveTrackTitle(event: FormEvent<HTMLFormElement>, trackId: string) {
-    event.preventDefault();
-    if (!selectedProject || !editingTrackTitle.trim()) return;
+  async function handleRenameTrack(track: TrackSummary, title: string) {
     try {
-      await updateTrack(trackId, { title: editingTrackTitle.trim() });
-      setEditingTrackId(null);
-      setSelectedProject(await getProjectDetail(selectedProject.id));
+      await updateTrack(track.id, { title });
+      if (selectedProject) await refreshProject(selectedProject.id);
+      if (nowPlaying?.track.id === track.id) {
+        setNowPlaying({ ...nowPlaying, track: { ...nowPlaying.track, title } });
+      }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not rename track");
+      fail("Could not rename the track")(err);
     }
   }
 
-  async function handleDeleteTrack(trackId: string) {
-    if (!selectedProject) return;
-    setError(null);
-    try {
-      await deleteTrack(trackId);
-      if (nowPlaying?.track.id === trackId) {
-        setNowPlaying(null);
-      }
-      setSelectedProject(await getProjectDetail(selectedProject.id));
-      await loadLibrary(filter);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not delete track");
-    }
+  function askDeleteTrack(track: TrackSummary) {
+    setConfirm({
+      title: `Delete ${track.title}?`,
+      body: "The audio file is removed from storage. This cannot be undone.",
+      confirmLabel: "Delete track",
+      onConfirm: async () => {
+        if (!selectedProject) return;
+        try {
+          await deleteTrack(track.id);
+          if (nowPlaying?.track.id === track.id) setNowPlaying(null);
+          await refreshProject(selectedProject.id);
+          await loadLibrary(filter);
+        } catch (err: unknown) {
+          fail("Could not delete the track")(err);
+        }
+      },
+    });
   }
 
   const folderNameMap = new Map(folders.map((folder) => [folder.id, folder.name]));
-  const activeTracks = selectedProject?.tracks ?? [];
-  const playingIndex = nowPlaying
-    ? activeTracks.findIndex((t) => t.id === nowPlaying.track.id)
-    : -1;
+  const playingIndex = nowPlaying ? queue.findIndex((t) => t.id === nowPlaying.track.id) : -1;
+
+  function playQueueAt(index: number) {
+    if (!nowPlaying?.projectId || index < 0 || index >= queue.length) return;
+    void handlePlayTrack(queue[index], {
+      id: nowPlaying.projectId,
+      name: nowPlaying.projectName ?? "",
+      tracks: queue,
+    });
+  }
 
   const filteredProjects = projects.filter((p) => {
     const q = searchQuery.trim().toLowerCase();
@@ -297,35 +319,243 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
         ? "Unfiled"
         : folderNameMap.get(filter.folderId) || "Folder";
 
+  function goToFilter(next: LibraryFilter) {
+    setSelectedProject(null);
+    setShareOpen(false);
+    setFilter(next);
+  }
+
+  function projectMenu(project: ProjectDetail): ActionMenuEntry[] {
+    return [
+      {
+        label: "Rename",
+        icon: <EditIcon size={16} />,
+        onSelect: () => {
+          setProjectNameDraft(project.name);
+          setEditingProjectName(true);
+        },
+      },
+      { kind: "divider" },
+      { kind: "heading", label: "Move to" },
+      {
+        label: "Unfiled",
+        icon: <InboxIcon size={16} />,
+        checked: project.folder_id === null,
+        onSelect: () => void handleMoveProject(project.id, null),
+      },
+      ...folders.map<ActionMenuEntry>((folder) => ({
+        label: folder.name,
+        icon: <FolderIcon size={16} />,
+        checked: project.folder_id === folder.id,
+        onSelect: () => void handleMoveProject(project.id, folder.id),
+      })),
+      { kind: "divider" },
+      {
+        label: "Delete project",
+        icon: <TrashIcon size={16} />,
+        danger: true,
+        onSelect: () => askDeleteProject({ ...project, track_count: project.tracks.length }),
+      },
+    ];
+  }
+
+  function renderProjectPage(project: ProjectDetail) {
+    const isThisProjectPlaying = nowPlaying?.projectId === project.id && isPlaying;
+    const runtime = formatRuntime(project.tracks);
+    const folderName = project.folder_id ? folderNameMap.get(project.folder_id) : null;
+
+    return (
+      <DropUploadZone
+        projectId={project.id}
+        projectName={project.name}
+        onTrackUploaded={(track) => {
+          setSelectedProject((prev) =>
+            prev && prev.id === project.id
+              ? { ...prev, tracks: [...prev.tracks, track], track_count: prev.track_count + 1 }
+              : prev,
+          );
+          void loadLibrary(filter);
+        }}
+      >
+        {({ pickFiles, pickFolder }) => (
+          <div className="project-detail-page">
+            <div className="top-crumb-bar">
+              <button
+                type="button"
+                className="tool-btn"
+                aria-label={`Back to ${currentViewTitle}`}
+                title={`Back to ${currentViewTitle}`}
+                onClick={() => {
+                  setSelectedProject(null);
+                  setShareOpen(false);
+                }}
+              >
+                <ArrowLeftIcon size={18} />
+              </button>
+
+              <div className="crumb-right-actions">
+                <button
+                  type="button"
+                  className="tool-btn"
+                  aria-label="Share"
+                  title="Share"
+                  onClick={() => setShareOpen(true)}
+                >
+                  <LinkIcon size={18} />
+                </button>
+                <ActionMenu variant="tool" label="Project actions" entries={projectMenu(project)} />
+              </div>
+            </div>
+
+            <section className="project-hero">
+              <ProjectCover
+                id={project.id}
+                name={project.name}
+                size="lg"
+                playing={isThisProjectPlaying}
+              />
+
+              <div className="project-hero-meta">
+                {editingProjectName ? (
+                  <form className="inline-edit-form hero-rename" onSubmit={handleSaveProjectName}>
+                    <input
+                      type="text"
+                      value={projectNameDraft}
+                      onChange={(e) => setProjectNameDraft(e.target.value)}
+                      onKeyDown={(e) => e.key === "Escape" && setEditingProjectName(false)}
+                      aria-label="Project name"
+                      autoFocus
+                      maxLength={200}
+                    />
+                    <button type="submit" className="pill-primary-btn">
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      className="pill-ghost-btn"
+                      onClick={() => setEditingProjectName(false)}
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <div className="hero-title-row">
+                    <h1>{project.name}</h1>
+                    <button
+                      type="button"
+                      className="hero-play-btn"
+                      disabled={project.tracks.length === 0}
+                      aria-label={isThisProjectPlaying ? "Pause" : "Play"}
+                      onClick={() => {
+                        if (nowPlaying?.projectId === project.id) {
+                          playerControls.current?.toggle();
+                        } else if (project.tracks.length > 0) {
+                          void handlePlayTrack(project.tracks[0], project);
+                        }
+                      }}
+                    >
+                      {isThisProjectPlaying ? <PauseIcon size={20} /> : <PlayIcon size={20} />}
+                    </button>
+                  </div>
+                )}
+
+                <p className="meta-line">
+                  {user.display_name} · {pluralize(project.tracks.length, "track")}
+                  {runtime ? ` · ${runtime}` : ""}
+                </p>
+
+                {project.description && <p className="hero-description">{project.description}</p>}
+
+                <div className="hero-actions">
+                  <button type="button" className="pill-secondary-btn" onClick={pickFiles}>
+                    <UploadIcon size={16} />
+                    Add files
+                  </button>
+                  <button
+                    type="button"
+                    className="pill-secondary-btn"
+                    onClick={() => setShareOpen(true)}
+                  >
+                    <LinkIcon size={16} />
+                    {project.is_shared ? "Shared" : "Share"}
+                  </button>
+                  <span className="hero-place">
+                    {folderName ? <FolderIcon size={16} /> : <InboxIcon size={16} />}
+                    {folderName ?? "Unfiled"}
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            {project.tracks.length === 0 ? (
+              <div className="empty-drop">
+                <UploadIcon size={20} />
+                <h3>Drop audio here</h3>
+                <p>Files or a whole folder. MP3, WAV, FLAC, AIFF, M4A, AAC, OGG and OPUS</p>
+                <div className="empty-drop-actions">
+                  <button type="button" className="pill-primary-btn" onClick={pickFiles}>
+                    Choose files
+                  </button>
+                  <button type="button" className="pill-ghost-btn" onClick={pickFolder}>
+                    <FolderInputIcon size={16} />
+                    Choose a folder
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <TrackList
+                tracks={project.tracks}
+                activeTrackId={nowPlaying?.track.id ?? null}
+                isPlaying={isPlaying}
+                onPlay={(track) => void handlePlayTrack(track, project)}
+                onRename={handleRenameTrack}
+                menuFor={(track, startRename) => [
+                  { label: "Rename", icon: <EditIcon size={16} />, onSelect: startRename },
+                  { kind: "divider" },
+                  {
+                    label: "Delete track",
+                    icon: <TrashIcon size={16} />,
+                    danger: true,
+                    onSelect: () => askDeleteTrack(track),
+                  },
+                ]}
+              />
+            )}
+          </div>
+        )}
+      </DropUploadZone>
+    );
+  }
+
   return (
-    <div className="app-frame">
+    <div className={nowPlaying ? "app-frame has-player" : "app-frame"}>
       <aside className="app-sidebar">
         <div className="sidebar-brand">
           <BrandMark />
-          <span className="status-dot-mini" title={apiOnline ? "Server online" : "Server offline"} data-online={apiOnline} />
+          <span
+            className="status-dot-mini"
+            title={apiOnline ? "Server online" : "Server offline"}
+            data-online={apiOnline}
+          />
         </div>
 
-        <nav className="sidebar-nav">
-                    <button
+        <nav className="sidebar-nav" aria-label="Library">
+          <button
             type="button"
             className={!selectedProject && filter.kind === "all" ? "rail-item active" : "rail-item"}
-            onClick={() => {
-              setSelectedProject(null);
-              setFilter({ kind: "all" });
-            }}
+            onClick={() => goToFilter({ kind: "all" })}
           >
-            <DiscIcon size={15} />
+            <DiscIcon size={16} />
             <span>All projects</span>
           </button>
           <button
             type="button"
-            className={!selectedProject && filter.kind === "unfiled" ? "rail-item active" : "rail-item"}
-            onClick={() => {
-              setSelectedProject(null);
-              setFilter({ kind: "unfiled" });
-            }}
+            className={
+              !selectedProject && filter.kind === "unfiled" ? "rail-item active" : "rail-item"
+            }
+            onClick={() => goToFilter({ kind: "unfiled" })}
           >
-            <LockIcon size={14} />
+            <InboxIcon size={16} />
             <span>Unfiled</span>
           </button>
         </nav>
@@ -337,9 +567,10 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
               type="button"
               className="icon-ghost-btn"
               title="New folder"
+              aria-label="New folder"
               onClick={() => setNewFolderModalOpen(true)}
             >
-              <PlusIcon size={14} />
+              <PlusIcon size={16} />
             </button>
           </div>
           <ul className="folder-list">
@@ -352,22 +583,20 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
                   <button
                     type="button"
                     className={isActive ? "rail-item active" : "rail-item"}
-                    onClick={() => {
-                      setSelectedProject(null);
-                      setFilter({ kind: "folder", folderId: folder.id });
-                    }}
+                    onClick={() => goToFilter({ kind: "folder", folderId: folder.id })}
+                    title={parentName ? `${parentName} / ${folder.name}` : folder.name}
                   >
-                    <FolderIcon size={14} />
+                    <FolderIcon size={16} />
                     <span className="truncate-text">{folder.name}</span>
-                    {parentName && <small className="mono-caption">{parentName}</small>}
                   </button>
                   <button
                     type="button"
                     className="icon-ghost-btn folder-del"
                     title="Delete folder"
-                    onClick={() => void handleDeleteFolder(folder.id)}
+                    aria-label={`Delete folder ${folder.name}`}
+                    onClick={() => askDeleteFolder(folder)}
                   >
-                    <TrashIcon size={13} />
+                    <TrashIcon size={16} />
                   </button>
                 </li>
               );
@@ -391,262 +620,30 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
       </aside>
 
       <main className="app-content">
-        {error && <div className="error-banner">{error}</div>}
+        {error && (
+          <div className="error-banner" role="alert">
+            <span>{error}</span>
+            <button
+              type="button"
+              className="icon-ghost-btn"
+              aria-label="Dismiss"
+              onClick={() => setError(null)}
+            >
+              <XIcon size={16} />
+            </button>
+          </div>
+        )}
 
         {selectedProject ? (
-          <div className="project-detail-page">
-            <div className="top-crumb-bar">
-              <button
-                type="button"
-                className="pill-ghost-btn"
-                onClick={() => setSelectedProject(null)}
-              >
-                <ArrowLeftIcon size={15} />
-                Back to {currentViewTitle}
-              </button>
-
-              <div className="crumb-right-actions">
-                <select
-                  aria-label="Folder assignment"
-                  className="minimal-select"
-                  value={selectedProject.folder_id ?? ""}
-                  onChange={(e) => void handleMoveProject(selectedProject.id, e.target.value)}
-                >
-                  <option value="">Unfiled</option>
-                  {folders.map((folder) => (
-                    <option key={folder.id} value={folder.id}>
-                      {folder.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="icon-ghost-btn danger"
-                  title="Delete project"
-                  onClick={() => void handleDeleteProject(selectedProject.id)}
-                >
-                  <TrashIcon size={15} />
-                </button>
-              </div>
-            </div>
-
-            <section className="project-hero">
-              <ProjectCover
-                id={selectedProject.id}
-                name={selectedProject.name}
-                size="lg"
-                onPlayClick={
-                  selectedProject.tracks.length > 0
-                    ? () => void handlePlayTrack(selectedProject.tracks[0])
-                    : undefined
-                }
-              />
-
-              <div className="project-hero-meta">
-                <div className="hero-badges">
-                  <span className={selectedProject.is_shared ? "status-tag live" : "status-tag"}>
-                    {selectedProject.is_shared ? <LinkIcon size={12} /> : <LockIcon size={12} />}
-                    {selectedProject.is_shared ? "Shared" : "Private"}
-                  </span>
-                  <span className="mono-caption">
-                    {selectedProject.tracks.length} tracks
-                    {formatTotalRuntime(selectedProject.tracks)
-                      ? ` · ${formatTotalRuntime(selectedProject.tracks)}`
-                      : ""}
-                  </span>
-                </div>
-
-                {editingProjectName ? (
-                  <form className="inline-edit-form" onSubmit={handleSaveProjectName}>
-                    <input
-                      type="text"
-                      value={projectNameDraft}
-                      onChange={(e) => setProjectNameDraft(e.target.value)}
-                      autoFocus
-                      maxLength={200}
-                    />
-                    <button type="submit" className="pill-primary-btn">
-                      Save
-                    </button>
-                    <button
-                      type="button"
-                      className="pill-ghost-btn"
-                      onClick={() => setEditingProjectName(false)}
-                    >
-                      Cancel
-                    </button>
-                  </form>
-                ) : (
-                  <div className="hero-title-row">
-                    <h1>{selectedProject.name}</h1>
-                    <button
-                      type="button"
-                      className="icon-ghost-btn"
-                      title="Rename project"
-                      onClick={() => {
-                        setProjectNameDraft(selectedProject.name);
-                        setEditingProjectName(true);
-                      }}
-                    >
-                      <EditIcon size={14} />
-                    </button>
-                  </div>
-                )}
-
-                <p className="hero-description">
-                  {selectedProject.description || "No notes"}
-                </p>
-
-                <div className="hero-actions">
-                  <button
-                    type="button"
-                    className="pill-primary-btn"
-                    disabled={selectedProject.tracks.length === 0}
-                    onClick={() => {
-                      if (selectedProject.tracks.length > 0) {
-                        void handlePlayTrack(selectedProject.tracks[0]);
-                      }
-                    }}
-                  >
-                    <PlayIcon size={14} />
-                    Play all
-                  </button>
-                  <button
-                    type="button"
-                    className="pill-secondary-btn"
-                    onClick={() => setShareOpen(true)}
-                  >
-                    <LinkIcon size={14} />
-                    Share
-                  </button>
-                </div>
-              </div>
-            </section>
-
-            <DropUploadZone
-              projectId={selectedProject.id}
-              onTrackUploaded={(track) => {
-                setSelectedProject((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        tracks: [...prev.tracks, track],
-                        track_count: prev.track_count + 1,
-                      }
-                    : prev,
-                );
-                void loadLibrary(filter);
-              }}
-            />
-
-            <section className="tracklist-panel">
-              <div className="tracklist-header">
-                <span>#</span>
-                <span>Title</span>
-                <span>Format</span>
-                <span className="align-right">Time</span>
-                <span />
-              </div>
-
-              {selectedProject.tracks.length === 0 ? (
-                <div className="empty-state-box">
-                  <h3>No tracks in this project yet</h3>
-                  <p>Drop audio files or a whole folder into this page to add them</p>
-                </div>
-              ) : (
-                <ul className="studio-tracklist">
-                  {selectedProject.tracks.map((track, idx) => {
-                    const isPlaying = nowPlaying?.track.id === track.id;
-                    const isEditing = editingTrackId === track.id;
-                    return (
-                      <li
-                        key={track.id}
-                        className={isPlaying ? "studio-track-row active" : "studio-track-row"}
-                      >
-                        <button
-                          type="button"
-                          className="track-play-cell"
-                          onClick={() => void handlePlayTrack(track)}
-                          aria-label={`Play ${track.title}`}
-                        >
-                          <span className="track-index">{String(idx + 1).padStart(2, "0")}</span>
-                          <span className="track-hover-play">
-                            <PlayIcon size={13} />
-                          </span>
-                        </button>
-
-                        <div className="track-title-cell">
-                          {isEditing ? (
-                            <form
-                              className="inline-edit-form"
-                              onSubmit={(e) => void handleSaveTrackTitle(e, track.id)}
-                            >
-                              <input
-                                type="text"
-                                value={editingTrackTitle}
-                                onChange={(e) => setEditingTrackTitle(e.target.value)}
-                                autoFocus
-                                maxLength={255}
-                              />
-                              <button type="submit" className="pill-secondary-btn">
-                                Save
-                              </button>
-                            </form>
-                          ) : (
-                            <div className="track-title-wrap">
-                              <button
-                                type="button"
-                                className="track-title-btn"
-                                onClick={() => void handlePlayTrack(track)}
-                              >
-                                {track.title}
-                              </button>
-                              <button
-                                type="button"
-                                className="icon-ghost-btn row-hover-action"
-                                title="Rename track"
-                                onClick={() => {
-                                  setEditingTrackId(track.id);
-                                  setEditingTrackTitle(track.title);
-                                }}
-                              >
-                                <EditIcon size={13} />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="track-format-cell">
-                          <span className="format-pill">{formatFormatBadge(track.mime_type)}</span>
-                        </div>
-
-                        <span className="mono-caption align-right">
-                          {formatDuration(track.duration_seconds)}
-                        </span>
-
-                        <button
-                          type="button"
-                          className="icon-ghost-btn row-hover-action danger"
-                          title="Delete track"
-                          onClick={() => void handleDeleteTrack(track.id)}
-                        >
-                          <TrashIcon size={13} />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
-          </div>
+          renderProjectPage(selectedProject)
         ) : (
           <div className="library-home">
             <header className="library-topbar">
               <h1>{currentViewTitle}</h1>
 
               <div className="topbar-controls">
-                <div className="search-input-wrap">
-                  <SearchIcon size={14} />
+                <label className="search-input-wrap">
+                  <SearchIcon size={16} />
                   <input
                     type="search"
                     value={searchQuery}
@@ -654,13 +651,13 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
                     placeholder="Search"
                     aria-label="Search projects"
                   />
-                </div>
+                </label>
                 <button
                   type="button"
                   className="pill-primary-btn"
                   onClick={() => setNewProjectModalOpen(true)}
                 >
-                  <PlusIcon size={15} />
+                  <PlusIcon size={16} />
                   New project
                 </button>
               </div>
@@ -684,53 +681,71 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
                     className="pill-primary-btn"
                     onClick={() => setNewProjectModalOpen(true)}
                   >
-                    <PlusIcon size={14} />
-                    Create project
+                    <PlusIcon size={16} />
+                    New project
                   </button>
                 )}
               </div>
             ) : (
               <div className="album-grid">
-                {filteredProjects.map((project) => (
-                  <article
-                    key={project.id}
-                    className="album-tile"
-                    onClick={() => void handleOpenProject(project.id)}
-                  >
-                    <div className="album-tile-art">
-                      <ProjectCover
-                        id={project.id}
-                        name={project.name}
-                        size="md"
-                        onPlayClick={() => void handleQuickPlayProject(project)}
-                      />
-                      <span className={project.is_shared ? "tile-badge live" : "tile-badge"}>
-                        {project.is_shared ? <LinkIcon size={11} /> : <LockIcon size={11} />}
-                      </span>
-                    </div>
-
-                    <div className="album-tile-info">
-                      <div className="album-tile-row">
-                        <strong className="truncate-text">{project.name}</strong>
-                        <button
-                          type="button"
-                          className="icon-ghost-btn tile-del-btn"
-                          title="Delete project"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleDeleteProject(project.id);
-                          }}
-                        >
-                          <TrashIcon size={13} />
-                        </button>
+                {filteredProjects.map((project) => {
+                  const isTilePlaying = nowPlaying?.projectId === project.id && isPlaying;
+                  return (
+                    <article
+                      key={project.id}
+                      className="album-tile"
+                      tabIndex={0}
+                      onClick={() => void handleOpenProject(project.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && e.target === e.currentTarget) {
+                          void handleOpenProject(project.id);
+                        }
+                      }}
+                    >
+                      <div className="album-tile-art">
+                        <ProjectCover
+                          id={project.id}
+                          name={project.name}
+                          size="md"
+                          playing={isTilePlaying}
+                          onPlayClick={
+                            project.track_count > 0
+                              ? () => {
+                                  if (nowPlaying?.projectId === project.id) {
+                                    playerControls.current?.toggle();
+                                  } else {
+                                    void handleQuickPlayProject(project);
+                                  }
+                                }
+                              : undefined
+                          }
+                        />
                       </div>
-                      <span className="mono-caption">
-                        {project.track_count} {project.track_count === 1 ? "track" : "tracks"}
-                        {project.description ? ` · ${project.description}` : ""}
-                      </span>
-                    </div>
-                  </article>
-                ))}
+
+                      <div className="album-tile-info">
+                        <div className="album-tile-row">
+                          <strong className="truncate-text">{project.name}</strong>
+                          <ActionMenu
+                            label={`More actions for ${project.name}`}
+                            entries={[
+                              {
+                                label: "Delete project",
+                                icon: <TrashIcon size={16} />,
+                                danger: true,
+                                onSelect: () => askDeleteProject(project),
+                              },
+                            ]}
+                          />
+                        </div>
+                        <span className="meta-line truncate-text">
+                          {pluralize(project.track_count, "track")}
+                          {project.is_shared ? " · Shared" : ""}
+                          {project.description ? ` · ${project.description}` : ""}
+                        </span>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -743,7 +758,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
           projectName={selectedProject.name}
           onClose={() => setShareOpen(false)}
           onShareStateChanged={() => {
-            void handleOpenProject(selectedProject.id);
+            void refreshProject(selectedProject.id);
             void loadLibrary(filter);
           }}
         />
@@ -753,12 +768,11 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
         <div className="modal-backdrop" onClick={() => setNewProjectModalOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
-              <div>
-                <h3>New project</h3>
-              </div>
+              <h3>New project</h3>
               <button
                 type="button"
                 className="icon-circle-btn"
+                aria-label="Close"
                 onClick={() => setNewProjectModalOpen(false)}
               >
                 <XIcon size={16} />
@@ -766,12 +780,12 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
             </div>
             <form className="auth-form" onSubmit={handleCreateProject}>
               <label className="field">
-                <span>Project title</span>
+                <span>Name</span>
                 <input
                   type="text"
                   value={newProjectName}
                   onChange={(e) => setNewProjectName(e.target.value)}
-                  placeholder="e.g. Late Night Tape"
+                  placeholder="Late Night Tape"
                   autoFocus
                   required
                   maxLength={200}
@@ -783,7 +797,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
                   type="text"
                   value={newProjectDesc}
                   onChange={(e) => setNewProjectDesc(e.target.value)}
-                  placeholder="e.g. 124 BPM · rough mixes"
+                  placeholder="124 BPM · rough mixes"
                   maxLength={500}
                 />
               </label>
@@ -799,12 +813,11 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
         <div className="modal-backdrop" onClick={() => setNewFolderModalOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
-              <div>
-                <h3>New folder</h3>
-              </div>
+              <h3>New folder</h3>
               <button
                 type="button"
                 className="icon-circle-btn"
+                aria-label="Close"
                 onClick={() => setNewFolderModalOpen(false)}
               >
                 <XIcon size={16} />
@@ -812,12 +825,12 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
             </div>
             <form className="auth-form" onSubmit={handleCreateFolder}>
               <label className="field">
-                <span>Folder name</span>
+                <span>Name</span>
                 <input
                   type="text"
                   value={newFolderName}
                   onChange={(e) => setNewFolderName(e.target.value)}
-                  placeholder="e.g. 2026 Album Demos"
+                  placeholder="2026 album demos"
                   autoFocus
                   required
                   maxLength={160}
@@ -831,18 +844,16 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
         </div>
       )}
 
+      <ConfirmDialog request={confirm} onClose={closeConfirm} />
+
       <AudioPlayerBar
         current={nowPlaying}
+        controlRef={playerControls}
+        onPlayingChange={setIsPlaying}
         hasPrev={playingIndex > 0}
-        hasNext={playingIndex >= 0 && playingIndex < activeTracks.length - 1}
-        onPrev={() => {
-          if (playingIndex > 0) void handlePlayTrack(activeTracks[playingIndex - 1]);
-        }}
-        onNext={() => {
-          if (playingIndex >= 0 && playingIndex < activeTracks.length - 1) {
-            void handlePlayTrack(activeTracks[playingIndex + 1]);
-          }
-        }}
+        hasNext={playingIndex >= 0 && playingIndex < queue.length - 1}
+        onPrev={() => playQueueAt(playingIndex - 1)}
+        onNext={() => playQueueAt(playingIndex + 1)}
       />
     </div>
   );

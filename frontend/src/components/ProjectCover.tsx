@@ -6,15 +6,16 @@ interface ProjectCoverProps {
   name: string;
   size?: "sm" | "md" | "lg";
   onPlayClick?: () => void;
+  playing?: boolean;
 }
 
-export function ProjectCover({ id, name, size = "md", onPlayClick }: ProjectCoverProps) {
+export function ProjectCover({ id, name, size = "md", onPlayClick, playing = false }: ProjectCoverProps) {
   const theme = getProjectCoverTheme(id + name);
   const monogram = getProjectMonogram(name);
 
   return (
     <div
-      className={`project-cover project-cover--${size}`}
+      className={`project-cover project-cover--${size}${playing ? " is-playing" : ""}`}
       style={{ background: theme.background }}
     >
       <div className="cover-vinyl-ring" style={{ borderColor: theme.ring }} />
