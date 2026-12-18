@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   getSharedProject,
@@ -11,6 +11,7 @@ import { formatRuntime, pluralize } from "../utils/format";
 import { AudioPlayerBar, type PlayableTrack, type PlayerControls } from "./AudioPlayerBar";
 import { BrandMark } from "./BrandMark";
 import { PauseIcon, PlayIcon } from "./Icons";
+import { CoverViewer } from "./CoverViewer";
 import { ProjectCover } from "./ProjectCover";
 import { TrackList } from "./TrackList";
 
@@ -21,6 +22,8 @@ interface SharedProjectViewProps {
 export function SharedProjectView({ token }: SharedProjectViewProps) {
   const [project, setProject] = useState<SharedProject | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [viewingCover, setViewingCover] = useState(false);
+  const closeCover = useCallback(() => setViewingCover(false), []);
   const [listenerName, setListenerName] = useState("");
   const [nowPlaying, setNowPlaying] = useState<PlayableTrack | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -96,14 +99,34 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
         <span className="meta-line">Private link</span>
       </header>
 
-      <section className="project-hero">
-        <ProjectCover
-          id={project.id}
-          name={project.name}
-          size="lg"
-          cover={{ projectId: project.id, version: project.cover_version, shareToken: token }}
-          playing={projectIsPlaying}
+      {viewingCover && (
+        <CoverViewer
+          target={{
+            id: project.id,
+            name: project.name,
+            subtitle: `${project.owner_display_name} · ${project.tracks.length} ${project.tracks.length === 1 ? "track" : "tracks"}`,
+            cover: { projectId: project.id, version: project.cover_version, shareToken: token },
+          }}
+          onClose={closeCover}
         />
+      )}
+
+      <section className="project-hero">
+        <div className="hero-cover">
+          <ProjectCover
+            id={project.id}
+            name={project.name}
+            size="lg"
+            cover={{ projectId: project.id, version: project.cover_version, shareToken: token }}
+            playing={projectIsPlaying}
+          />
+          <button
+            type="button"
+            className="cover-view-btn"
+            aria-label={`View ${project.name} cover`}
+            onClick={() => setViewingCover(true)}
+          />
+        </div>
 
         <div className="project-hero-meta">
           <div className="hero-title-row">

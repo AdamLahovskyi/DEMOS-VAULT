@@ -33,6 +33,7 @@ import {
   DiscIcon,
   EditIcon,
   FolderIcon,
+  ExpandIcon,
   FolderInputIcon,
   ImageIcon,
   InboxIcon,
@@ -45,6 +46,7 @@ import {
   UploadIcon,
   XIcon,
 } from "./Icons";
+import { CoverViewer, type CoverViewerTarget } from "./CoverViewer";
 import { ProjectCover } from "./ProjectCover";
 import { SharePanel } from "./SharePanel";
 import { TrackList } from "./TrackList";
@@ -79,6 +81,8 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
   const coverInputRef = useRef<HTMLInputElement | null>(null);
   const coverTargetRef = useRef<string | null>(null);
   const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
+  const [viewerTarget, setViewerTarget] = useState<CoverViewerTarget | null>(null);
+  const closeViewer = useCallback(() => setViewerTarget(null), []);
 
   const [newProjectModalOpen, setNewProjectModalOpen] = useState(false);
   const [newFolderModalOpen, setNewFolderModalOpen] = useState(false);
@@ -362,8 +366,36 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
     });
   }
 
-  function coverMenu(project: { id: string; name: string; cover_version: string | null }) {
+  function viewCover(project: {
+    id: string;
+    name: string;
+    cover_version: string | null;
+    track_count?: number;
+  }) {
+    const count = project.track_count;
+    setViewerTarget({
+      id: project.id,
+      name: project.name,
+      subtitle:
+        count === undefined
+          ? user.display_name
+          : `${user.display_name} · ${pluralize(count, "track")}`,
+      cover: { projectId: project.id, version: project.cover_version },
+    });
+  }
+
+  function coverMenu(project: {
+    id: string;
+    name: string;
+    cover_version: string | null;
+    track_count?: number;
+  }) {
     const entries: ActionMenuEntry[] = [
+      {
+        label: "View cover",
+        icon: <ExpandIcon size={16} />,
+        onSelect: () => viewCover(project),
+      },
       {
         label: project.cover_version ? "Change cover" : "Set cover",
         icon: <ImageIcon size={16} />,
@@ -504,6 +536,12 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
                   cover={{ projectId: project.id, version: project.cover_version }}
                   busy={coverBusyId === project.id}
                   playing={isThisProjectPlaying}
+                />
+                <button
+                  type="button"
+                  className="cover-view-btn"
+                  aria-label={`View ${project.name} cover`}
+                  onClick={() => viewCover({ ...project, track_count: project.tracks.length })}
                 />
                 <button
                   type="button"
@@ -954,6 +992,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
       )}
 
       <ConfirmDialog request={confirm} onClose={closeConfirm} />
+      <CoverViewer target={viewerTarget} onClose={closeViewer} />
 
       <input
         ref={coverInputRef}

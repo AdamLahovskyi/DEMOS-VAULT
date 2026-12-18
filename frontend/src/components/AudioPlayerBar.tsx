@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 
 import type { TrackSummary } from "../api/client";
 import type { CoverSource } from "../utils/coverImage";
 import { formatDuration } from "../utils/format";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon, VolumeLevelIcon } from "./Icons";
+import { CoverViewer } from "./CoverViewer";
 import { ProjectCover } from "./ProjectCover";
 import { WaveformScrubber } from "./WaveformScrubber";
 
@@ -79,6 +80,8 @@ export function AudioPlayerBar({
   const silent = muted || volume === 0;
   const volumeLevel: 0 | 1 | 2 = silent ? 0 : volume < 0.5 ? 1 : 2;
   const [peaks, setPeaks] = useState<number[] | null>(null);
+  const [viewingCover, setViewingCover] = useState(false);
+  const closeCover = useCallback(() => setViewingCover(false), []);
   const reportedTrackRef = useRef<string | null>(null);
 
   const trackId = current?.track.id;
@@ -192,6 +195,17 @@ export function AudioPlayerBar({
 
   return (
     <>
+      {viewingCover && current && (
+        <CoverViewer
+          target={{
+            id: current.projectId || current.track.project_id,
+            name: current.projectName || current.track.title,
+            subtitle: current.projectName ? current.track.title : undefined,
+            cover: current.cover,
+          }}
+          onClose={closeCover}
+        />
+      )}
       <audio
         ref={audioRef}
         preload="auto"
@@ -218,13 +232,20 @@ export function AudioPlayerBar({
       {current && (
         <footer className="player" aria-label="Player">
           <div className="player-track">
-            <ProjectCover
-              id={current.projectId || current.track.project_id}
-              name={current.projectName || current.track.title}
-              size="sm"
-              cover={current.cover}
-              playing={playing}
-            />
+            <button
+              type="button"
+              className="player-cover-btn"
+              aria-label="View cover"
+              onClick={() => setViewingCover(true)}
+            >
+              <ProjectCover
+                id={current.projectId || current.track.project_id}
+                name={current.projectName || current.track.title}
+                size="sm"
+                cover={current.cover}
+                playing={playing}
+              />
+            </button>
             <div className="player-track-text">
               <strong className="truncate-text">{current.track.title}</strong>
               <span className="truncate-text">{current.projectName ?? ""}</span>

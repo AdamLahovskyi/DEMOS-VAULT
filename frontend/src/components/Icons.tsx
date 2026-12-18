@@ -351,3 +351,14 @@ export function VolumeLevelIcon({ level, size = 16 }: { level: 0 | 1 | 2; size?:
     </svg>
   );
 }
+
+export function ExpandIcon({ size = 16 }: IconProps) {
+  return (
+    <LineIcon size={size}>
+      <path d="M15 3h6v6" />
+      <path d="M9 21H3v-6" />
+      <path d="m21 3-7 7" />
+      <path d="m3 21 7-7" />
+    </LineIcon>
+  );
+}

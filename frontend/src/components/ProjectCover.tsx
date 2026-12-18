@@ -7,7 +7,7 @@ import { PauseIcon, PlayIcon } from "./Icons";
 interface ProjectCoverProps {
   id: string;
   name: string;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   /** Custom cover image; without a version the generated tape box is shown */
   cover?: CoverSource | null;
   busy?: boolean;
