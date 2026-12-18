@@ -1279,13 +1279,21 @@ h3 {
   background: var(--hover);
 }
 
+/* The row with an open menu sits above its neighbours */
+.track-row:has(.menu-popover) {
+  position: relative;
+  z-index: 3;
+}
+
 /* Drag to reorder */
 .track-list.reorderable .track-row {
   position: relative;
-  transform: translateY(var(--drag-y, 0px));
 }
 
+/* Rows only move while a drag is running; a transform at rest would trap each
+   row's menu popover underneath the rows that follow it */
 .track-list.is-sorting .track-row {
+  transform: translateY(var(--drag-y, 0px));
   transition:
     transform var(--medium) var(--ease),
     background-color var(--fast) var(--ease);
@@ -1357,6 +1365,15 @@ body.is-dragging-track * {
 
 .track-row.active {
   background: var(--press);
+}
+
+.track-row.busy .track-title,
+.track-row.busy .track-time {
+  opacity: 0.5;
+}
+
+.track-row.busy .track-sub {
+  color: var(--signal);
 }
 
 .track-lead {

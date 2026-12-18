@@ -13,6 +13,7 @@ import {
   listProjects,
   removeProjectCover,
   reorderTracks,
+  replaceTrackAudio,
   updateProject,
   updateTrack,
   uploadProjectCover,
@@ -83,6 +84,9 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
   const coverTargetRef = useRef<string | null>(null);
   const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
   const [viewerTarget, setViewerTarget] = useState<CoverViewerTarget | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
+  const audioTargetRef = useRef<TrackSummary | null>(null);
+  const [replacingIds, setReplacingIds] = useState<ReadonlySet<string>>(new Set());
   const closeViewer = useCallback(() => setViewerTarget(null), []);
 
   const [newProjectModalOpen, setNewProjectModalOpen] = useState(false);
@@ -312,6 +316,45 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
       if (previous) apply(previous);
       fail("Could not save the new order")(err);
       void refreshProject(projectId);
+    }
+  }
+
+  function pickReplacementAudio(track: TrackSummary) {
+    audioTargetRef.current = track;
+    audioInputRef.current?.click();
+  }
+
+  async function handleReplaceAudio(file: File) {
+    const track = audioTargetRef.current;
+    audioTargetRef.current = null;
+    if (!track) return;
+    setError(null);
+    setReplacingIds((prev) => new Set(prev).add(track.id));
+    try {
+      const updated = await replaceTrackAudio(track.id, file);
+      setSelectedProject((prev) =>
+        prev
+          ? { ...prev, tracks: prev.tracks.map((t) => (t.id === updated.id ? updated : t)) }
+          : prev,
+      );
+      setQueue((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      // The player switches to the new audio if this track is loaded
+      if (nowPlaying?.track.id === updated.id) {
+        const { stream_url } = await getTrackStreamUrl(updated.id);
+        setNowPlaying((prev) =>
+          prev && prev.track.id === updated.id
+            ? { ...prev, track: updated, streamUrl: stream_url }
+            : prev,
+        );
+      }
+    } catch (err: unknown) {
+      fail(`Could not replace the audio for ${track.title}`)(err);
+    } finally {
+      setReplacingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(track.id);
+        return next;
+      });
     }
   }
 
@@ -673,8 +716,14 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
                 onPlay={(track) => void handlePlayTrack(track, project)}
                 onRename={handleRenameTrack}
                 onReorder={(next) => void handleReorderTracks(project.id, next)}
+                busyIds={replacingIds}
                 menuFor={(track, startRename) => [
                   { label: "Rename", icon: <EditIcon size={16} />, onSelect: startRename },
+                  {
+                    label: "Replace audio file",
+                    icon: <UploadIcon size={16} />,
+                    onSelect: () => pickReplacementAudio(track),
+                  },
                   { kind: "divider" },
                   {
                     label: "Delete track",
@@ -1014,6 +1063,19 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
 
       <ConfirmDialog request={confirm} onClose={closeConfirm} />
       <CoverViewer target={viewerTarget} onClose={closeViewer} />
+
+      <input
+        ref={audioInputRef}
+        type="file"
+        accept="audio/*,.wav,.flac,.mp3,.m4a,.aiff,.aif,.ogg"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void handleReplaceAudio(file);
+          else audioTargetRef.current = null;
+        }}
+      />
 
       <input
         ref={coverInputRef}
