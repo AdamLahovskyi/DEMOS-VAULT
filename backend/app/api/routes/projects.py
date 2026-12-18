@@ -1,7 +1,11 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+import tempfile
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -14,6 +18,14 @@ from app.schemas.library import (
     ProjectSummaryResponse,
     ProjectUpdate,
     TrackSummaryResponse,
+)
+from app.services.covers import (
+    MAX_COVER_BYTES,
+    CoverValidationError,
+    build_cover_key,
+    cover_response,
+    cover_version,
+    detect_cover_type,
 )
 from app.services.storage import StorageBackend, get_storage
 
@@ -65,6 +77,7 @@ def _to_project_summary(db: Session, project: Project) -> ProjectSummaryResponse
         description=project.description,
         track_count=track_count,
         is_shared=active_share is not None,
+        cover_version=cover_version(project.cover_key),
         created_at=project.created_at,
         updated_at=project.updated_at,
     )
@@ -171,7 +184,86 @@ def delete_project(
     storage_keys = list(
         db.scalars(select(Track.storage_key).where(Track.project_id == project.id)).all()
     )
+    if project.cover_key:
+        storage_keys.append(project.cover_key)
     db.delete(project)
     db.commit()
     for key in storage_keys:
         storage.delete_object(key)
+
+
+@router.put("/{project_id}/cover", response_model=ProjectSummaryResponse)
+async def upload_project_cover(
+    project_id: UUID,
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+) -> ProjectSummaryResponse:
+    """Set or replace a project's cover image (JPEG, PNG or WebP, up to 10 MB)."""
+    project = _get_owned_project(db, project_id, current_user.id)
+
+    data = await file.read(MAX_COVER_BYTES + 1)
+    await file.close()
+    if len(data) > MAX_COVER_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="Cover image must be 10 MB or smaller",
+        )
+    if not data:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cover image is empty")
+    try:
+        extension, media_type = detect_cover_type(data)
+    except CoverValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail=str(exc),
+        ) from exc
+
+    new_key = build_cover_key(current_user.id, project.id, extension)
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        temp_path = Path(tmp_dir) / f"cover.{extension}"
+        temp_path.write_bytes(data)
+        storage.upload_file(new_key, temp_path, media_type)
+
+    old_key = project.cover_key
+    project.cover_key = new_key
+    try:
+        db.commit()
+    except Exception:
+        storage.delete_object(new_key)
+        raise
+    db.refresh(project)
+    if old_key:
+        storage.delete_object(old_key)
+    return _to_project_summary(db, project)
+
+
+@router.delete("/{project_id}/cover", response_model=ProjectSummaryResponse)
+def delete_project_cover(
+    project_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+) -> ProjectSummaryResponse:
+    """Remove a custom cover so the project falls back to its generated art."""
+    project = _get_owned_project(db, project_id, current_user.id)
+    old_key = project.cover_key
+    project.cover_key = None
+    db.commit()
+    db.refresh(project)
+    if old_key:
+        storage.delete_object(old_key)
+    return _to_project_summary(db, project)
+
+
+@router.get("/{project_id}/cover")
+def get_project_cover(
+    project_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+) -> StreamingResponse:
+    """Serve an owned project's cover image."""
+    project = _get_owned_project(db, project_id, current_user.id)
+    return cover_response(project.cover_key, storage)

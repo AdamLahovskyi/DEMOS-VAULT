@@ -109,6 +109,7 @@ class ProjectSummaryResponse(BaseModel):
     description: str | None
     track_count: int = 0
     is_shared: bool = False
+    cover_version: str | None = None
     created_at: datetime
     updated_at: datetime
 
