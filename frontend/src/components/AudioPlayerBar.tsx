@@ -145,7 +145,7 @@ export function AudioPlayerBar({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trackId]);
+  }, [trackId, streamUrl]);
 
   // Keep the element in step with the mute state.
   useEffect(() => {

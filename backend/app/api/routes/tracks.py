@@ -19,7 +19,7 @@ from app.schemas.library import (
     TrackUpdate,
     WaveformResponse,
 )
-from app.services.audio import AudioValidationError, validate_audio_file
+from app.services.audio import AudioMetadata, AudioValidationError, validate_audio_file
 from app.services.storage import StorageBackend, get_storage
 from app.services.streaming import stream_track_response
 from app.services.waveform import ensure_track_peaks, safe_compute_peaks
@@ -58,6 +58,48 @@ def _derive_track_title(filename: str | None, explicit_title: str | None) -> str
     return (stem or "Untitled Track")[:255]
 
 
+async def _receive_audio(file: UploadFile) -> Path:
+    """Stream an upload to a temp file, enforcing the size limit; the caller deletes it."""
+    max_bytes = settings.max_audio_file_size_mb * 1024 * 1024
+    total_bytes = 0
+    with tempfile.NamedTemporaryFile(delete=False) as tmp:
+        temp_path = Path(tmp.name)
+    try:
+        with temp_path.open("wb") as out:
+            while chunk := await file.read(1024 * 1024):
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        detail=f"File exceeds {settings.max_audio_file_size_mb} MB limit",
+                    )
+                out.write(chunk)
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
+    finally:
+        await file.close()
+    return temp_path
+
+
+def _validate_received_audio(temp_path: Path, filename: str | None) -> tuple[AudioMetadata, int]:
+    """Check a received file is real, supported audio and return its metadata and size."""
+    total_bytes = temp_path.stat().st_size
+    if total_bytes == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded audio file is empty",
+        )
+    try:
+        metadata = validate_audio_file(temp_path, filename or "upload.bin")
+    except AudioValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail=str(exc),
+        ) from exc
+    return metadata, total_bytes
+
+
 @router.post(
     "/projects/{project_id}/tracks/upload",
     response_model=TrackSummaryResponse,
@@ -73,39 +115,11 @@ async def upload_track(
 ) -> TrackSummaryResponse:
     """Validate and upload an audio file into a project's private object storage."""
     project = _get_owned_project(db, project_id, current_user.id)
-    max_bytes = settings.max_audio_file_size_mb * 1024 * 1024
     track_id = uuid4()
 
-    temp_path: Path | None = None
-    total_bytes = 0
+    temp_path = await _receive_audio(file)
     try:
-        with tempfile.NamedTemporaryFile(delete=False) as tmp:
-            temp_path = Path(tmp.name)
-            while chunk := await file.read(1024 * 1024):
-                total_bytes += len(chunk)
-                if total_bytes > max_bytes:
-                    raise HTTPException(
-                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                        detail=f"File exceeds {settings.max_audio_file_size_mb} MB limit",
-                    )
-                tmp.write(chunk)
-    finally:
-        await file.close()
-
-    try:
-        if total_bytes == 0 or temp_path is None:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Uploaded audio file is empty",
-            )
-
-        try:
-            metadata = validate_audio_file(temp_path, file.filename or "upload.bin")
-        except AudioValidationError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-                detail=str(exc),
-            ) from exc
+        metadata, total_bytes = _validate_received_audio(temp_path, file.filename)
 
         storage_key = (
             f"users/{current_user.id}/projects/{project.id}/{track_id}.{metadata.extension}"
@@ -144,8 +158,7 @@ async def upload_track(
 
         return TrackSummaryResponse.model_validate(track)
     finally:
-        if temp_path is not None and temp_path.exists():
-            temp_path.unlink(missing_ok=True)
+        temp_path.unlink(missing_ok=True)
 
 
 @router.post("/tracks/{track_id}/stream-token", response_model=StreamTokenResponse)
@@ -283,3 +296,47 @@ def reorder_tracks(
 
     db.commit()
     return [TrackSummaryResponse.model_validate(ready[track_id]) for track_id in requested]
+
+
+@router.put("/tracks/{track_id}/audio", response_model=TrackSummaryResponse)
+async def replace_track_audio(
+    track_id: UUID,
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+) -> TrackSummaryResponse:
+    """Swap a track's audio for a new file, keeping its title, place, links and listens."""
+    track = _get_owned_track(db, track_id, current_user.id)
+
+    temp_path = await _receive_audio(file)
+    try:
+        metadata, total_bytes = _validate_received_audio(temp_path, file.filename)
+
+        # A fresh key per version, so stale caches and open streams never mix files
+        new_key = (
+            f"users/{current_user.id}/projects/{track.project_id}/"
+            f"{track.id}-{uuid4().hex[:12]}.{metadata.extension}"
+        )
+        storage.upload_file(new_key, temp_path, metadata.mime_type)
+        peaks = safe_compute_peaks(temp_path)
+
+        old_key = track.storage_key
+        track.storage_key = new_key
+        track.duration_seconds = metadata.duration_seconds
+        track.mime_type = metadata.mime_type
+        track.file_size_bytes = total_bytes
+        track.waveform_peaks = peaks
+        track.status = TrackStatus.READY
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+            storage.delete_object(new_key)
+            raise
+        db.refresh(track)
+        if old_key != new_key:
+            storage.delete_object(old_key)
+        return TrackSummaryResponse.model_validate(track)
+    finally:
+        temp_path.unlink(missing_ok=True)

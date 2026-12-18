@@ -23,6 +23,8 @@ interface TrackListProps {
   onRename?: (track: TrackSummary, title: string) => Promise<void>;
   /** Owner-only; when set, rows can be dragged (or moved with Alt+arrows) to reorder. */
   onReorder?: (next: TrackSummary[]) => void;
+  /** Tracks whose audio is being replaced right now */
+  busyIds?: ReadonlySet<string>;
 }
 
 /** Pixels the pointer must travel before a press becomes a drag instead of a click */
@@ -70,6 +72,7 @@ export function TrackList({
   menuFor,
   onRename,
   onReorder,
+  busyIds,
 }: TrackListProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -193,10 +196,16 @@ export function TrackList({
         const isActive = track.id === activeTrackId;
         const isEditing = track.id === editingId;
         const isDragged = drag?.id === track.id;
+        const isBusy = busyIds?.has(track.id) ?? false;
         const style = isDragged
           ? ({ "--drag-y": `${drag.offset}px` } as CSSProperties)
           : ({ "--drag-y": `${shiftFor(idx)}px` } as CSSProperties);
-        const classes = ["track-row", isActive ? "active" : "", isDragged ? "dragging" : ""]
+        const classes = [
+          "track-row",
+          isActive ? "active" : "",
+          isDragged ? "dragging" : "",
+          isBusy ? "busy" : "",
+        ]
           .filter(Boolean)
           .join(" ");
         return (
@@ -270,7 +279,9 @@ export function TrackList({
                     {track.title}
                   </button>
                   <span className="track-sub">
-                    {formatAudioType(track.mime_type)} · {formatShortDate(track.created_at)}
+                    {isBusy
+                      ? "Uploading new audio"
+                      : `${formatAudioType(track.mime_type)} · ${formatShortDate(track.created_at)}`}
                   </span>
                 </>
               )}

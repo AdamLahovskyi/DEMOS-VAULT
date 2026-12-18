@@ -290,6 +290,12 @@ export function getSharedTrackWaveform(
   );
 }
 
+export function replaceTrackAudio(trackId: string, file: File): Promise<TrackSummary> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiRequest<TrackSummary>(`/tracks/${trackId}/audio`, { method: "PUT", body: form });
+}
+
 export function reorderTracks(projectId: string, trackIds: string[]): Promise<TrackSummary[]> {
   return apiRequest<TrackSummary[]>(`/projects/${projectId}/tracks/order`, {
     method: "PUT",
