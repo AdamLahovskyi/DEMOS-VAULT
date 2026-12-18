@@ -1279,6 +1279,82 @@ h3 {
   background: var(--hover);
 }
 
+/* Drag to reorder */
+.track-list.reorderable .track-row {
+  position: relative;
+  transform: translateY(var(--drag-y, 0px));
+}
+
+.track-list.is-sorting .track-row {
+  transition:
+    transform var(--medium) var(--ease),
+    background-color var(--fast) var(--ease);
+}
+
+.track-list.is-sorting .track-row:hover {
+  background: transparent;
+}
+
+.track-list .track-row.dragging {
+  z-index: 2;
+  background: var(--raised);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 12px 32px rgba(0, 0, 0, 0.45);
+  cursor: grabbing;
+  transition: background-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+}
+
+.track-grip {
+  position: absolute;
+  left: -24px;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 32px;
+  margin-top: -16px;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  cursor: grab;
+  opacity: 0;
+  touch-action: none;
+  transition:
+    opacity var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.track-row:hover .track-grip,
+.track-row.dragging .track-grip {
+  opacity: 1;
+}
+
+.track-grip:hover {
+  color: var(--text);
+}
+
+body.is-dragging-track,
+body.is-dragging-track * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+@media (hover: none) {
+  .track-grip {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 720px) {
+  .track-list.reorderable .track-row {
+    padding-left: 28px;
+  }
+
+  .track-grip {
+    left: 4px;
+  }
+}
+
 .track-row.active {
   background: var(--press);
 }

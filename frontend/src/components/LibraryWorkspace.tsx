@@ -12,6 +12,7 @@ import {
   listFolders,
   listProjects,
   removeProjectCover,
+  reorderTracks,
   updateProject,
   updateTrack,
   uploadProjectCover,
@@ -292,6 +293,25 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
       }
     } catch (err: unknown) {
       fail("Could not rename the track")(err);
+    }
+  }
+
+  async function handleReorderTracks(projectId: string, next: TrackSummary[]) {
+    const previous = selectedProject?.id === projectId ? selectedProject.tracks : null;
+    const apply = (tracks: TrackSummary[]) => {
+      setSelectedProject((prev) => (prev && prev.id === projectId ? { ...prev, tracks } : prev));
+      if (nowPlaying?.projectId === projectId) setQueue(tracks);
+    };
+    apply(next);
+    try {
+      await reorderTracks(
+        projectId,
+        next.map((track) => track.id),
+      );
+    } catch (err: unknown) {
+      if (previous) apply(previous);
+      fail("Could not save the new order")(err);
+      void refreshProject(projectId);
     }
   }
 
@@ -652,6 +672,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
                 isPlaying={isPlaying}
                 onPlay={(track) => void handlePlayTrack(track, project)}
                 onRename={handleRenameTrack}
+                onReorder={(next) => void handleReorderTracks(project.id, next)}
                 menuFor={(track, startRename) => [
                   { label: "Rename", icon: <EditIcon size={16} />, onSelect: startRename },
                   { kind: "divider" },
