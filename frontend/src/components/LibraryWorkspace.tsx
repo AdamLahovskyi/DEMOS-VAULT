@@ -19,6 +19,7 @@ import {
   type User,
 } from "../api/client";
 import { AudioPlayerBar, type PlayableTrack } from "./AudioPlayerBar";
+import { BrandMark } from "./BrandMark";
 import { DropUploadZone } from "./DropUploadZone";
 import {
   ArrowLeftIcon,
@@ -300,13 +301,12 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
     <div className="app-frame">
       <aside className="app-sidebar">
         <div className="sidebar-brand">
-          <span className="brand-mark">[demos]</span>
-          <span className="status-dot-mini" title={apiOnline ? "API Online" : "API Offline"} data-online={apiOnline} />
+          <BrandMark />
+          <span className="status-dot-mini" title={apiOnline ? "Server online" : "Server offline"} data-online={apiOnline} />
         </div>
 
         <nav className="sidebar-nav">
-          <span className="sidebar-section-label">WORKSPACE</span>
-          <button
+                    <button
             type="button"
             className={!selectedProject && filter.kind === "all" ? "rail-item active" : "rail-item"}
             onClick={() => {
@@ -332,7 +332,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
 
         <div className="sidebar-nav sidebar-folders">
           <div className="sidebar-section-head">
-            <span className="sidebar-section-label">FOLDERS</span>
+            <span className="sidebar-section-label">Folders</span>
             <button
               type="button"
               className="icon-ghost-btn"
@@ -494,7 +494,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
                 )}
 
                 <p className="hero-description">
-                  {selectedProject.description || "Work-in-progress collection"}
+                  {selectedProject.description || "No notes"}
                 </p>
 
                 <div className="hero-actions">
@@ -517,7 +517,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
                     onClick={() => setShareOpen(true)}
                   >
                     <LinkIcon size={14} />
-                    Share &amp; Listeners
+                    Share
                   </button>
                 </div>
               </div>
@@ -542,16 +542,16 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
             <section className="tracklist-panel">
               <div className="tracklist-header">
                 <span>#</span>
-                <span>TITLE</span>
-                <span>FORMAT</span>
-                <span className="align-right">TIME</span>
+                <span>Title</span>
+                <span>Format</span>
+                <span className="align-right">Time</span>
                 <span />
               </div>
 
               {selectedProject.tracks.length === 0 ? (
                 <div className="empty-state-box">
                   <h3>No tracks in this project yet</h3>
-                  <p>Drag audio files or a folder into the drop strip above to start listening.</p>
+                  <p>Drop audio files or a whole folder into this page to add them</p>
                 </div>
               ) : (
                 <ul className="studio-tracklist">
@@ -642,10 +642,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
         ) : (
           <div className="library-home">
             <header className="library-topbar">
-              <div>
-                <span className="eyebrow-label">PERSONAL VAULT</span>
-                <h1>{currentViewTitle}</h1>
-              </div>
+              <h1>{currentViewTitle}</h1>
 
               <div className="topbar-controls">
                 <div className="search-input-wrap">
@@ -654,7 +651,8 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Filter projects..."
+                    placeholder="Search"
+                    aria-label="Search projects"
                   />
                 </div>
                 <button
@@ -670,15 +668,15 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
 
             {loading ? (
               <div className="empty-state-box">
-                <p>Loading your vault...</p>
+                <p>Loading</p>
               </div>
             ) : filteredProjects.length === 0 ? (
               <div className="empty-state-box">
-                <h3>{searchQuery ? "No matching projects" : "Your vault is empty"}</h3>
+                <h3>{searchQuery ? "No matching projects" : "No projects yet"}</h3>
                 <p>
                   {searchQuery
-                    ? "Try clearing your search filter."
-                    : "Create your first project to organize demos, beats, and private share links."}
+                    ? "Try another name"
+                    : "A project holds the versions of one song or tape. Create one, then drop audio into it"}
                 </p>
                 {!searchQuery && (
                   <button
@@ -756,8 +754,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <div>
-                <span className="eyebrow-label">NEW PROJECT</span>
-                <h3>Create project</h3>
+                <h3>New project</h3>
               </div>
               <button
                 type="button"
@@ -781,7 +778,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
                 />
               </label>
               <label className="field">
-                <span>Notes / BPM / vibe (optional)</span>
+                <span>Notes, optional</span>
                 <input
                   type="text"
                   value={newProjectDesc}
@@ -803,8 +800,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <div>
-                <span className="eyebrow-label">NEW FOLDER</span>
-                <h3>Organize projects</h3>
+                <h3>New folder</h3>
               </div>
               <button
                 type="button"

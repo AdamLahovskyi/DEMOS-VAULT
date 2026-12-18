@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 
 import { login, register, setStoredToken, type User } from "../api/client";
+import { BrandMark } from "./BrandMark";
 
 interface AuthFormProps {
   onAuthenticated: (user: User) => void;
@@ -38,9 +39,9 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
     <div className="auth-stage">
       <div className="auth-shell">
         <div className="auth-brand-block">
-          <span className="brand-mark large">[demos]</span>
+          <BrandMark large />
           <p className="muted-copy">
-            Private workspace for unreleased tracks, stems, and collaborator review links.
+            Keep unreleased demos in one place, play them back and send private links for review
           </p>
         </div>
 
@@ -71,7 +72,7 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
           <form className="auth-form" onSubmit={handleSubmit}>
             {mode === "register" && (
               <label className="field">
-                <span>Artist / Producer name</span>
+                <span>Artist name</span>
                 <input
                   type="text"
                   value={displayName}
@@ -112,10 +113,10 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
 
             <button className="pill-primary-btn full-width" type="submit" disabled={submitting}>
               {submitting
-                ? "Please wait..."
+                ? mode === "login" ? "Signing in" : "Creating account"
                 : mode === "login"
-                  ? "Enter vault"
-                  : "Create private vault"}
+                  ? "Sign in"
+                  : "Create account"}
             </button>
           </form>
         </section>

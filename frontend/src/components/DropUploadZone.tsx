@@ -112,7 +112,7 @@ export function DropUploadZone({ projectId, onTrackUploaded }: DropUploadZonePro
         <div className="drop-strip-label">
           <UploadIcon size={16} />
           <div>
-            <strong>Drop audio files or folders here</strong>
+            <strong>Drop audio files or a folder</strong>
             <span className="mono-caption">WAV · FLAC · MP3 · M4A · AIFF · OGG</span>
           </div>
         </div>

@@ -104,7 +104,7 @@ export function SharePanel({
       <aside className="drawer-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-header">
           <div>
-            <span className="eyebrow-label">SHARE PROJECT</span>
+            <span className="drawer-kicker">Share</span>
             <h3>{projectName}</h3>
           </div>
           <button type="button" className="icon-circle-btn" onClick={onClose} aria-label="Close">
@@ -134,7 +134,7 @@ export function SharePanel({
         {tab === "links" ? (
           <div className="drawer-body">
             <p className="muted-copy">
-              Send a private link so collaborators can listen without downloading source files.
+              Anyone with a link can listen. They cannot download the files
             </p>
 
             <form className="inline-form" onSubmit={handleCreateLink}>
@@ -142,7 +142,8 @@ export function SharePanel({
                 type="text"
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
-                placeholder="Label (e.g. Mix notes, A&R)"
+                placeholder="Label, like Mix notes"
+                aria-label="Link label"
                 maxLength={120}
               />
               <button type="submit" className="pill-primary-btn">
@@ -153,7 +154,7 @@ export function SharePanel({
 
             {latestUrl && (
               <div className="created-link-box">
-                <span className="mono-caption">READY TO SHARE — COPY NOW</span>
+                <span className="meta-line">Link created. Copy it now, it is shown only once</span>
                 <div className="created-link-row">
                   <input type="text" readOnly value={latestUrl} />
                   <button
@@ -169,7 +170,7 @@ export function SharePanel({
 
             <div className="drawer-list">
               {links.length === 0 ? (
-                <div className="empty-state-compact">No share links created yet.</div>
+                <div className="empty-state-compact">No links yet</div>
               ) : (
                 links.map((link) => (
                   <div key={link.id} className="drawer-row">
@@ -209,7 +210,7 @@ export function SharePanel({
         ) : (
           <div className="drawer-body">
             <div className="activity-header-row">
-              <p className="muted-copy">Playback events from shared links.</p>
+              <p className="muted-copy">Plays from your share links</p>
               <button
                 type="button"
                 className="pill-ghost-btn"
@@ -221,7 +222,7 @@ export function SharePanel({
             <div className="drawer-list">
               {activity.length === 0 ? (
                 <div className="empty-state-compact">
-                  No listens recorded yet. Share a link to track plays here.
+                  No plays yet
                 </div>
               ) : (
                 activity.map((entry) => (

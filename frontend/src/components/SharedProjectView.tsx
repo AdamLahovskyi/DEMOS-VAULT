@@ -7,6 +7,7 @@ import {
   type TrackSummary,
 } from "../api/client";
 import { AudioPlayerBar, type PlayableTrack } from "./AudioPlayerBar";
+import { BrandMark } from "./BrandMark";
 import { LinkIcon, PlayIcon } from "./Icons";
 import { ProjectCover } from "./ProjectCover";
 
@@ -70,7 +71,7 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
           <h2>Shared project unavailable</h2>
           <p>{error}</p>
           <a className="pill-secondary-btn" href="/">
-            Open [demos]
+            Open Demos Vault
           </a>
         </div>
       </div>
@@ -81,7 +82,7 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
     return (
       <div className="shared-page-shell">
         <div className="empty-state-box">
-          <p>Loading release...</p>
+          <p>Loading</p>
         </div>
       </div>
     );
@@ -94,8 +95,8 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
   return (
     <div className="shared-page-shell">
       <header className="shared-topbar">
-        <a className="brand-mark" href="/">
-          [demos]
+        <a href="/" aria-label="Demos Vault">
+          <BrandMark />
         </a>
         <span className="status-tag live">
           <LinkIcon size={12} />
@@ -112,7 +113,7 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
         />
 
         <div className="project-hero-meta">
-          <span className="mono-caption">SHARED BY {project.owner_display_name.toUpperCase()}</span>
+          <span className="meta-line">Shared by {project.owner_display_name}</span>
           <h1>{project.name}</h1>
           {project.description && <p className="hero-description">{project.description}</p>}
 
@@ -126,14 +127,15 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
               }}
             >
               <PlayIcon size={14} />
-              Play release
+              Play
             </button>
             <input
               type="text"
               className="listener-name-input"
               value={listenerName}
               onChange={(e) => setListenerName(e.target.value)}
-              placeholder="Your name (optional, visible to artist)"
+              placeholder="Your name, optional"
+              aria-label="Your name, shown to the artist"
               maxLength={120}
             />
           </div>
@@ -143,15 +145,15 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
       <section className="tracklist-panel">
         <div className="tracklist-header">
           <span>#</span>
-          <span>TITLE</span>
-          <span>FORMAT</span>
-          <span className="align-right">TIME</span>
+          <span>Title</span>
+          <span>Format</span>
+          <span className="align-right">Time</span>
           <span />
         </div>
 
         {project.tracks.length === 0 ? (
           <div className="empty-state-box">
-            <p>No tracks are available in this shared project yet.</p>
+            <p>Nothing to play in this project yet</p>
           </div>
         ) : (
           <ul className="studio-tracklist">
