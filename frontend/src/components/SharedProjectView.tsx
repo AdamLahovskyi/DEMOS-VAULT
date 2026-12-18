@@ -67,7 +67,7 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
           <h2>This link no longer works</h2>
           <p>{error}</p>
           <a className="pill-secondary-btn" href="/">
-            Open Demos Vault
+            Open DEMOS VAULT
           </a>
         </div>
       </div>
@@ -93,7 +93,7 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
   return (
     <div className="shared-page-shell">
       <header className="shared-topbar">
-        <a href="/" aria-label="Demos Vault">
+        <a href="/" aria-label="DEMOS VAULT">
           <BrandMark />
         </a>
         <span className="meta-line">Private link</span>

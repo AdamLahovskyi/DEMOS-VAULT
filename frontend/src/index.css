@@ -129,9 +129,9 @@ h3 {
   align-items: center;
   gap: 10px;
   color: var(--text);
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 .brand-tape {
@@ -157,7 +157,7 @@ h3 {
 }
 
 .brand.large {
-  font-size: 22px;
+  font-size: 20px;
   gap: 12px;
 }
 
