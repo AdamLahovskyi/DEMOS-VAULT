@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user, get_optional_current_user
 from app.db.session import get_db
 from app.models import ListenEvent, Project, ShareLink, Track, TrackStatus, User
-from app.schemas.library import TrackSummaryResponse
+from app.schemas.library import TrackSummaryResponse, WaveformResponse
 from app.schemas.sharing import (
     ListenActivityItem,
     ListenEventCreate,
@@ -23,6 +23,7 @@ from app.schemas.sharing import (
 )
 from app.services.storage import StorageBackend, get_storage
 from app.services.streaming import stream_track_response
+from app.services.waveform import ensure_track_peaks
 
 router = APIRouter(tags=["sharing"])
 
@@ -273,6 +274,19 @@ def stream_shared_track(
     link = _get_valid_share_link(db, token)
     track = _get_shared_track(db, link.project_id, track_id)
     return stream_track_response(track, storage, range_header)
+
+
+@router.get("/share/{token}/tracks/{track_id}/waveform", response_model=WaveformResponse)
+def get_shared_track_waveform(
+    token: str,
+    track_id: UUID,
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+) -> WaveformResponse:
+    """Return waveform peaks for a track reachable through an active share link."""
+    link = _get_valid_share_link(db, token)
+    track = _get_shared_track(db, link.project_id, track_id)
+    return WaveformResponse(peaks=ensure_track_peaks(track, db, storage))
 
 
 @router.post(

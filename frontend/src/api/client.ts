@@ -248,6 +248,19 @@ export function getTrackStreamUrl(trackId: string): Promise<{ stream_url: string
   });
 }
 
+export function getTrackWaveform(trackId: string): Promise<{ peaks: number[] }> {
+  return apiRequest<{ peaks: number[] }>(`/tracks/${trackId}/waveform`);
+}
+
+export function getSharedTrackWaveform(
+  token: string,
+  trackId: string,
+): Promise<{ peaks: number[] }> {
+  return apiRequest<{ peaks: number[] }>(
+    `/share/${encodeURIComponent(token)}/tracks/${trackId}/waveform`,
+  );
+}
+
 export function updateTrack(
   trackId: string,
   payload: { title?: string; position?: number },

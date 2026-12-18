@@ -133,6 +133,12 @@ class TrackUpdate(BaseModel):
         return _strip_required(value, "Track title")
 
 
+class WaveformResponse(BaseModel):
+    """Normalized peak amplitudes (0..1) for drawing a track's waveform."""
+
+    peaks: list[float]
+
+
 class StreamTokenResponse(BaseModel):
     """Short-lived signed stream URL for HTML5 audio playback."""
 

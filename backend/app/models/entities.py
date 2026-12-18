@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Enum, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, UUIDTimestampMixin, utc_now
@@ -100,6 +100,7 @@ class Track(UUIDTimestampMixin, Base):
         Enum(TrackStatus, name="track_status"),
         default=TrackStatus.PENDING,
     )
+    waveform_peaks: Mapped[list[float] | None] = mapped_column(JSON(), nullable=True)
 
     project: Mapped["Project"] = relationship(back_populates="tracks")
     listen_events: Mapped[list["ListenEvent"]] = relationship(

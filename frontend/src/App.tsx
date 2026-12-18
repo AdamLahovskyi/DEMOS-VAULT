@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { getHealth, getMe, getStoredToken, setStoredToken, type User } from "./api/client";
 import { AuthForm } from "./components/AuthForm";
+import { BrandMark } from "./components/BrandMark";
 import { LibraryWorkspace } from "./components/LibraryWorkspace";
 import { SharedProjectView } from "./components/SharedProjectView";
 
@@ -47,7 +48,7 @@ export function App() {
   if (checkingSession) {
     return (
       <div className="auth-stage">
-        <span className="brand-mark large">[demos]</span>
+        <BrandMark large />
       </div>
     );
   }
