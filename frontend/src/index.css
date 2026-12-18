@@ -1900,8 +1900,82 @@ h3 {
 .player-volume {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   color: var(--text-3);
+}
+
+.player-mute-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    background-color var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
+}
+
+.player-mute-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.player-mute-btn:active {
+  transform: scale(0.92);
+}
+
+.player-mute-btn:focus-visible {
+  outline: 2px solid var(--text-2);
+  outline-offset: 2px;
+}
+
+/* Animated speaker: waves collapse into the cone, the cross draws in when muted */
+.volume-glyph .volume-cone {
+  transform-box: fill-box;
+  transform-origin: right center;
+  transition: transform var(--medium) var(--ease);
+}
+
+.volume-glyph .volume-wave {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  transition:
+    opacity var(--medium) var(--ease),
+    transform var(--medium) var(--ease);
+}
+
+.volume-glyph .volume-x {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset var(--medium) var(--ease);
+}
+
+.volume-glyph[data-level="1"] .volume-wave-2,
+.volume-glyph[data-level="0"] .volume-wave {
+  opacity: 0;
+  transform: scale(0.5);
+}
+
+.volume-glyph[data-level="0"] .volume-cone {
+  transform: translateX(-1px);
+}
+
+.volume-glyph[data-level="0"] .volume-x {
+  stroke-dashoffset: 0;
+}
+
+.volume-glyph[data-level="0"] .volume-x-2 {
+  transition-delay: 60ms;
+}
+
+.player-volume.is-silent .player-mute-btn {
+  color: var(--text);
 }
 
 .player-volume input {
