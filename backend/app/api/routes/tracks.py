@@ -12,10 +12,16 @@ from app.core.config import settings
 from app.core.security import create_stream_token, decode_stream_token
 from app.db.session import get_db
 from app.models import Project, Track, TrackStatus, User
-from app.schemas.library import StreamTokenResponse, TrackSummaryResponse, TrackUpdate
+from app.schemas.library import (
+    StreamTokenResponse,
+    TrackSummaryResponse,
+    TrackUpdate,
+    WaveformResponse,
+)
 from app.services.audio import AudioValidationError, validate_audio_file
 from app.services.storage import StorageBackend, get_storage
 from app.services.streaming import stream_track_response
+from app.services.waveform import ensure_track_peaks, safe_compute_peaks
 
 router = APIRouter(tags=["tracks"])
 
@@ -104,6 +110,7 @@ async def upload_track(
             f"users/{current_user.id}/projects/{project.id}/{track_id}.{metadata.extension}"
         )
         storage.upload_file(storage_key, temp_path, metadata.mime_type)
+        peaks = safe_compute_peaks(temp_path)
 
         next_position = (
             db.scalar(
@@ -124,6 +131,7 @@ async def upload_track(
             file_size_bytes=total_bytes,
             position=next_position,
             status=TrackStatus.READY,
+            waveform_peaks=peaks,
         )
         try:
             db.add(track)
@@ -187,6 +195,18 @@ def stream_owned_track(
         )
 
     return stream_track_response(track, storage, range_header)
+
+
+@router.get("/tracks/{track_id}/waveform", response_model=WaveformResponse)
+def get_owned_track_waveform(
+    track_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+) -> WaveformResponse:
+    """Return waveform peaks for an owned track, computing them on first request."""
+    track = _get_owned_track(db, track_id, current_user.id)
+    return WaveformResponse(peaks=ensure_track_peaks(track, db, storage))
 
 
 @router.patch("/tracks/{track_id}", response_model=TrackSummaryResponse)
