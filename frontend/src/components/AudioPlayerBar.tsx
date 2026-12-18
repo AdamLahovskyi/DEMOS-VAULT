@@ -192,19 +192,6 @@ export function AudioPlayerBar({
             </div>
           </div>
 
-          <div className="player-scrub">
-            <WaveformScrubber
-              peaks={peaks}
-              currentTime={currentTime}
-              duration={duration}
-              onSeek={seek}
-            />
-            <span className="player-time">
-              {formatDuration(currentTime)}
-              <span className="player-time-total"> / {formatDuration(duration)}</span>
-            </span>
-          </div>
-
           <div className="player-transport">
             <button
               type="button"
@@ -232,6 +219,19 @@ export function AudioPlayerBar({
             >
               <NextIcon size={18} />
             </button>
+          </div>
+
+          <div className="player-scrub">
+            <WaveformScrubber
+              peaks={peaks}
+              currentTime={currentTime}
+              duration={duration}
+              onSeek={seek}
+            />
+            <span className="player-time">
+              {formatDuration(currentTime)}
+              <span className="player-time-total"> / {formatDuration(duration)}</span>
+            </span>
           </div>
 
           <label className="player-volume">

@@ -1772,7 +1772,7 @@ h3 {
   height: 64px;
   padding: 0 16px 0 12px;
   display: grid;
-  grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 220px) auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 20px;
   border-radius: var(--r-xl);
