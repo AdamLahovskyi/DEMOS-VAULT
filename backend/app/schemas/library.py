@@ -134,6 +134,12 @@ class TrackUpdate(BaseModel):
         return _strip_required(value, "Track title")
 
 
+class TrackOrderUpdate(BaseModel):
+    """Every ready track of a project, listed in the order it should play."""
+
+    track_ids: list[UUID] = Field(min_length=1)
+
+
 class WaveformResponse(BaseModel):
     """Normalized peak amplitudes (0..1) for drawing a track's waveform."""
 

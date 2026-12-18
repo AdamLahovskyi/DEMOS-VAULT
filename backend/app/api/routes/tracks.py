@@ -14,6 +14,7 @@ from app.db.session import get_db
 from app.models import Project, Track, TrackStatus, User
 from app.schemas.library import (
     StreamTokenResponse,
+    TrackOrderUpdate,
     TrackSummaryResponse,
     TrackUpdate,
     WaveformResponse,
@@ -240,3 +241,45 @@ def delete_track(
     db.delete(track)
     db.commit()
     storage.delete_object(storage_key)
+
+
+@router.put("/projects/{project_id}/tracks/order", response_model=list[TrackSummaryResponse])
+def reorder_tracks(
+    project_id: UUID,
+    payload: TrackOrderUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[TrackSummaryResponse]:
+    """Save a new play order for all of a project's ready tracks in one step."""
+    project = _get_owned_project(db, project_id, current_user.id)
+    ready = {
+        track.id: track
+        for track in db.scalars(
+            select(Track).where(
+                Track.project_id == project.id,
+                Track.status == TrackStatus.READY,
+            )
+        ).all()
+    }
+
+    requested = payload.track_ids
+    if len(set(requested)) != len(requested) or set(requested) != set(ready):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The track list changed. Reload the project and try again",
+        )
+
+    for position, track_id in enumerate(requested):
+        ready[track_id].position = position
+
+    # Tracks still processing keep their relative order after the ready ones.
+    pending = db.scalars(
+        select(Track)
+        .where(Track.project_id == project.id, Track.status != TrackStatus.READY)
+        .order_by(Track.position.asc(), Track.created_at.asc())
+    ).all()
+    for offset, track in enumerate(pending):
+        track.position = len(requested) + offset
+
+    db.commit()
+    return [TrackSummaryResponse.model_validate(ready[track_id]) for track_id in requested]
