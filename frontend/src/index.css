@@ -1614,7 +1614,7 @@ h3 {
 .shared-page-shell {
   max-width: 880px;
   margin: 0 auto;
-  padding: 32px 24px 128px;
+  padding: 32px 24px;
   display: flex;
   flex-direction: column;
   gap: 40px;
@@ -1642,24 +1642,50 @@ h3 {
   font-size: 13px;
 }
 
-/* ---------- Player dock ---------- */
-.player-dock {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 50;
-  background: rgba(17, 17, 17, 0.92);
-  backdrop-filter: blur(16px);
-  border-top: 1px solid var(--line);
-  padding: 12px 24px;
-  display: grid;
-  grid-template-columns: 240px 1fr 160px;
-  align-items: center;
-  gap: 20px;
+/* ---------- Floating player ---------- */
+.app-frame.has-player .app-content,
+.shared-page-shell {
+  padding-bottom: 128px;
 }
 
-.player-track-info {
+.player {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  z-index: 50;
+  width: min(1040px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  height: 64px;
+  padding: 0 16px 0 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 20px;
+  border-radius: var(--r-xl);
+  background: rgba(38, 38, 38, 0.86);
+  backdrop-filter: blur(20px) saturate(1.2);
+  box-shadow:
+    0 0 0 1px var(--line),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 16px 48px rgba(0, 0, 0, 0.5);
+  animation: player-in var(--slow) var(--ease);
+}
+
+@keyframes player-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+
+@media (min-width: 861px) {
+  .app-frame .player {
+    left: calc(50% + 124px);
+    width: min(1040px, calc(100vw - 248px - 48px));
+  }
+}
+
+.player-track {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1670,53 +1696,193 @@ h3 {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  gap: 2px;
 }
 
 .player-track-text strong {
   font-size: 13px;
+  line-height: 18px;
   font-weight: 500;
 }
 
-.player-center {
+.player-track-text span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+
+.player-scrub {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.player-time {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.player-time-total {
+  color: var(--text-3);
 }
 
 .player-transport {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
+  gap: 4px;
 }
 
-.player-play-circle {
+.player-icon-btn {
   width: 36px;
   height: 36px;
-  border-radius: 999px;
   border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition:
+    color var(--fast) var(--ease),
+    background-color var(--fast) var(--ease);
+}
+
+.player-icon-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.player-icon-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.player-play {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
   background: var(--text);
   color: var(--bg);
   display: grid;
   place-items: center;
   cursor: pointer;
+  transition:
+    background-color var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
 }
 
-.player-scrubber,
-.player-volume-wrap {
+.player-play:hover {
+  background: #ffffff;
+}
+
+.player-play:active {
+  transform: scale(0.95);
+}
+
+.player-volume {
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--text-3);
 }
 
-.player-scrubber input,
-.player-volume-wrap input {
-  width: 100%;
-  accent-color: var(--text);
+.player-volume input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 80px;
   height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--text-2) 0 var(--fill, 90%),
+    var(--line-strong) var(--fill, 90%) 100%
+  );
   cursor: pointer;
+}
+
+.player-volume input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text);
+  border: 0;
+}
+
+.player-volume input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text);
+  border: 0;
+}
+
+/* Waveform scrubber */
+.waveform {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  cursor: pointer;
+  touch-action: none;
+  border-radius: var(--r-sm);
+}
+
+.waveform-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.waveform-base rect {
+  fill: rgba(237, 237, 237, 0.22);
+}
+
+.waveform-played rect {
+  fill: var(--text);
+}
+
+.waveform-head {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--signal);
+  pointer-events: none;
+}
+
+.waveform-hover {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(237, 237, 237, 0.5);
+  pointer-events: none;
+}
+
+.waveform-hover-time {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: var(--r-sm);
+  background: var(--bg-deep);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.waveform.dragging .waveform-hover {
+  display: none;
 }
 
 /* ---------- Motion ---------- */
@@ -1761,15 +1927,33 @@ h3 {
   }
 }
 
-@media (max-width: 780px) {
-  .player-dock {
-    grid-template-columns: 1fr;
-    gap: 8px;
-    padding: 12px 16px;
+@media (max-width: 1100px) {
+  .player-volume {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .player {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "track transport"
+      "scrub scrub";
+    gap: 8px 12px;
+    padding: 8px 8px 12px 12px;
   }
 
-  .player-volume-wrap {
-    display: none;
+  .player-track {
+    grid-area: track;
+  }
+
+  .player-transport {
+    grid-area: transport;
+  }
+
+  .player-scrub {
+    grid-area: scrub;
   }
 }
 

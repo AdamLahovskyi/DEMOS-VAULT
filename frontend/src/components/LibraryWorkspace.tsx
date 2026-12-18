@@ -8,6 +8,7 @@ import {
   deleteTrack,
   getProjectDetail,
   getTrackStreamUrl,
+  getTrackWaveform,
   listFolders,
   listProjects,
   updateProject,
@@ -248,7 +249,13 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
     try {
       const { stream_url } = await getTrackStreamUrl(track.id);
       setQueue(owner.tracks);
-      setNowPlaying({ track, streamUrl: stream_url, projectName: owner.name, projectId: owner.id });
+      setNowPlaying({
+        track,
+        streamUrl: stream_url,
+        projectName: owner.name,
+        projectId: owner.id,
+        loadWaveform: () => getTrackWaveform(track.id).then((res) => res.peaks),
+      });
     } catch (err: unknown) {
       fail("Could not start playback")(err);
     }

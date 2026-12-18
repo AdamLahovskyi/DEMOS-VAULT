@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   getSharedProject,
+  getSharedTrackWaveform,
   recordSharedListen,
   type SharedProject,
   type TrackSummary,
@@ -40,7 +41,13 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
       return;
     }
     const streamUrl = `/api/v1/share/${encodeURIComponent(token)}/tracks/${track.id}/stream`;
-    setNowPlaying({ track, streamUrl, projectName: project.name, projectId: project.id });
+    setNowPlaying({
+      track,
+      streamUrl,
+      projectName: project.name,
+      projectId: project.id,
+      loadWaveform: () => getSharedTrackWaveform(token, track.id).then((res) => res.peaks),
+    });
   }
 
   function handlePlaybackStart(track: TrackSummary) {
