@@ -641,6 +641,12 @@ h3 {
   gap: 24px;
 }
 
+.library-home {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
 .library-topbar {
   display: flex;
   flex-wrap: wrap;
@@ -712,11 +718,14 @@ h3 {
 
 .project-cover {
   position: relative;
-  border-radius: var(--r-md);
+  container-type: inline-size;
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-shrink: 0;
+  border-radius: var(--r-md);
+  background: var(--box);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
   user-select: none;
 }
 
@@ -724,7 +733,6 @@ h3 {
   width: 40px;
   height: 40px;
   border-radius: var(--r-sm);
-  flex-shrink: 0;
 }
 
 .project-cover--md {
@@ -736,51 +744,78 @@ h3 {
   width: 240px;
   height: 240px;
   border-radius: var(--r-lg);
-  flex-shrink: 0;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 24px 48px rgba(0, 0, 0, 0.35);
 }
 
-.cover-vinyl-ring {
+/* Box spine: a slightly darker band on the left edge, like the side of a tape box */
+.cover-spine {
   position: absolute;
-  width: 74%;
-  height: 74%;
-  border-radius: 50%;
-  border: 1px solid;
+  inset: 0 auto 0 0;
+  width: 9%;
+  background: var(--spine);
+  box-shadow: 1px 0 0 rgba(255, 255, 255, 0.05);
 }
 
-.cover-inner-ring {
+/* Masking tape strip with torn ends */
+.cover-tape {
   position: absolute;
-  width: 42%;
-  height: 42%;
-  border-radius: 50%;
-  border: 1px dashed;
+  top: var(--tape-top);
+  left: calc(var(--tape-left) + 4%);
+  width: 78%;
+  min-height: 22%;
+  padding: 5cqi 7cqi;
+  display: flex;
+  align-items: center;
+  background: var(--tape);
+  color: var(--tape-ink);
+  transform: rotate(var(--tape-tilt));
+  transform-origin: left center;
+  clip-path: polygon(
+    1% 6%, 3% 0, 97% 2%, 100% 10%, 98% 22%, 100% 36%, 99% 52%, 100% 68%, 98% 84%, 100% 96%,
+    96% 100%, 4% 98%, 0 92%, 2% 76%, 0 60%, 1.5% 44%, 0 28%, 2% 14%
+  );
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.15);
 }
 
-.cover-monogram {
-  position: relative;
+.cover-tape-text {
   font-family: var(--font-mono);
+  font-size: clamp(9px, 8.4cqi, 22px);
+  line-height: 1.25;
   font-weight: 500;
-  font-size: 20px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
 }
 
-.project-cover--sm .cover-monogram {
-  font-size: 11px;
+.project-cover--sm .cover-tape {
+  top: 30%;
+  left: 18%;
+  width: 70%;
+  min-height: 26%;
+  padding: 0;
 }
 
-.project-cover--lg .cover-monogram {
-  font-size: 28px;
-}
-
-.cover-dot {
+/* Signal light: lit only while this project is playing */
+.cover-signal {
   position: absolute;
-  top: 10%;
-  right: 10%;
-  width: 6px;
-  height: 6px;
+  right: 7cqi;
+  top: 7cqi;
+  width: max(6px, 3cqi);
+  height: max(6px, 3cqi);
   border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  transition:
+    background-color var(--medium) var(--ease),
+    box-shadow var(--medium) var(--ease);
 }
 
-.project-cover--sm .cover-dot {
-  display: none;
+.project-cover.is-playing .cover-signal {
+  background: var(--signal);
 }
 
 .cover-play-btn {
@@ -805,27 +840,26 @@ h3 {
 }
 
 .album-tile:hover .cover-play-btn,
-.project-cover:hover .cover-play-btn,
-.cover-play-btn:focus-visible {
+.album-tile:focus-within .cover-play-btn,
+.project-cover.is-playing .cover-play-btn {
   opacity: 1;
   transform: translateY(0);
 }
 
-.tile-badge {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  background: rgba(17, 17, 17, 0.7);
-  display: grid;
-  place-items: center;
-  color: var(--text-2);
+.album-tile:hover .project-cover--md,
+.album-tile:focus-visible .project-cover--md {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
-.tile-badge.live {
-  color: var(--text);
+.album-tile:focus-visible {
+  outline: none;
+}
+
+.album-tile:focus-visible .project-cover {
+  outline: 2px solid rgba(237, 237, 237, 0.55);
+  outline-offset: 2px;
 }
 
 .album-tile-info {

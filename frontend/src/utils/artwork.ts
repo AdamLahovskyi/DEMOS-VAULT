@@ -1,64 +1,47 @@
+/**
+ * Generated cover art: a tape box in a muted studio colour with a strip of masking
+ * tape across it. Everything is derived from a stable hash of the project, so the
+ * same project always gets the same box.
+ */
 export interface CoverTheme {
-  background: string;
-  accent: string;
-  ink: string;
-  ring: string;
+  box: string;
+  spine: string;
+  /** Tape tilt in degrees */
+  tilt: number;
+  /** Tape vertical position, percent from the top */
+  top: number;
+  /** Tape horizontal offset, percent from the left */
+  left: number;
 }
 
-const COVER_PALETTES: CoverTheme[] = [
-  {
-    background: "linear-gradient(135deg, #1f2430 0%, #111318 100%)",
-    accent: "#a5b4fc",
-    ink: "#eef2ff",
-    ring: "rgba(165, 180, 252, 0.22)",
-  },
-  {
-    background: "linear-gradient(135deg, #2b211c 0%, #13100e 100%)",
-    accent: "#fdba74",
-    ink: "#fff7ed",
-    ring: "rgba(253, 186, 116, 0.22)",
-  },
-  {
-    background: "linear-gradient(135deg, #172621 0%, #0d1411 100%)",
-    accent: "#6ee7b7",
-    ink: "#ecfdf5",
-    ring: "rgba(110, 231, 183, 0.2)",
-  },
-  {
-    background: "linear-gradient(135deg, #281b24 0%, #120d11 100%)",
-    accent: "#f9a8d4",
-    ink: "#fdf2f8",
-    ring: "rgba(249, 168, 212, 0.22)",
-  },
-  {
-    background: "linear-gradient(135deg, #1b2530 0%, #0e1217 100%)",
-    accent: "#7dd3fc",
-    ink: "#f0f9ff",
-    ring: "rgba(125, 211, 252, 0.22)",
-  },
-  {
-    background: "linear-gradient(135deg, #262522 0%, #121210 100%)",
-    accent: "#e4e4e7",
-    ink: "#fafafa",
-    ring: "rgba(228, 228, 231, 0.2)",
-  },
+// Low-saturation box colours: graphite, clay, moss, slate, oxblood, ochre, ink, sand.
+const BOX_COLORS: Array<{ box: string; spine: string }> = [
+  { box: "#34322f", spine: "#2b2927" },
+  { box: "#4a3b33", spine: "#3e312a" },
+  { box: "#39403a", spine: "#2f3530" },
+  { box: "#353b45", spine: "#2c313a" },
+  { box: "#45302f", spine: "#3a2827" },
+  { box: "#4a4230", spine: "#3e3728" },
+  { box: "#2c3140", spine: "#242835" },
+  { box: "#57524a", spine: "#4a463f" },
 ];
 
 function hashSeed(input: string): number {
-  let hash = 0;
+  let hash = 2166136261;
   for (let i = 0; i < input.length; i++) {
-    hash = (hash * 31 + input.charCodeAt(i)) >>> 0;
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
   }
   return hash;
 }
 
 export function getProjectCoverTheme(seed: string): CoverTheme {
-  return COVER_PALETTES[hashSeed(seed) % COVER_PALETTES.length];
-}
-
-export function getProjectMonogram(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "DV";
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  const hash = hashSeed(seed);
+  const color = BOX_COLORS[hash % BOX_COLORS.length];
+  return {
+    ...color,
+    tilt: ((hash >>> 4) % 7) - 3,
+    top: 20 + ((hash >>> 8) % 18),
+    left: 8 + ((hash >>> 12) % 8),
+  };
 }

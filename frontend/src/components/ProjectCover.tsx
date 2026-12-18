@@ -1,5 +1,7 @@
-import { getProjectCoverTheme, getProjectMonogram } from "../utils/artwork";
-import { PlayIcon } from "./Icons";
+import type { CSSProperties } from "react";
+
+import { getProjectCoverTheme } from "../utils/artwork";
+import { PauseIcon, PlayIcon } from "./Icons";
 
 interface ProjectCoverProps {
   id: string;
@@ -9,32 +11,38 @@ interface ProjectCoverProps {
   playing?: boolean;
 }
 
+/** A tape box with the project name written on a strip of masking tape. */
 export function ProjectCover({ id, name, size = "md", onPlayClick, playing = false }: ProjectCoverProps) {
-  const theme = getProjectCoverTheme(id + name);
-  const monogram = getProjectMonogram(name);
+  const theme = getProjectCoverTheme(id);
+  const style = {
+    "--box": theme.box,
+    "--spine": theme.spine,
+    "--tape-tilt": `${theme.tilt}deg`,
+    "--tape-top": `${theme.top}%`,
+    "--tape-left": `${theme.left}%`,
+  } as CSSProperties;
 
   return (
     <div
       className={`project-cover project-cover--${size}${playing ? " is-playing" : ""}`}
-      style={{ background: theme.background }}
+      style={style}
     >
-      <div className="cover-vinyl-ring" style={{ borderColor: theme.ring }} />
-      <div className="cover-inner-ring" style={{ borderColor: theme.ring }} />
-      <span className="cover-monogram" style={{ color: theme.ink }}>
-        {monogram}
+      <span className="cover-spine" aria-hidden="true" />
+      <span className="cover-tape" aria-hidden="true">
+        {size !== "sm" && <span className="cover-tape-text">{name}</span>}
       </span>
-      <span className="cover-dot" style={{ background: theme.accent }} />
+      {size !== "sm" && <span className="cover-signal" aria-hidden="true" />}
       {onPlayClick && (
         <button
           type="button"
           className="cover-play-btn"
-          aria-label={`Play ${name}`}
+          aria-label={playing ? `Pause ${name}` : `Play ${name}`}
           onClick={(event) => {
             event.stopPropagation();
             onPlayClick();
           }}
         >
-          <PlayIcon size={18} />
+          {playing ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
         </button>
       )}
     </div>
