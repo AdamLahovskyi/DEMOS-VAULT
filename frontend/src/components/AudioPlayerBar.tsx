@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 
 import type { TrackSummary } from "../api/client";
+import type { CoverSource } from "../utils/coverImage";
 import { formatDuration } from "../utils/format";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon, VolumeIcon } from "./Icons";
 import { ProjectCover } from "./ProjectCover";
@@ -11,6 +12,7 @@ export interface PlayableTrack {
   streamUrl: string;
   projectName?: string;
   projectId?: string;
+  cover?: CoverSource;
   /** Loads normalized peaks for the scrubber; omitted means a flat placeholder. */
   loadWaveform?: () => Promise<number[]>;
 }
@@ -181,25 +183,13 @@ export function AudioPlayerBar({
               id={current.projectId || current.track.project_id}
               name={current.projectName || current.track.title}
               size="sm"
+              cover={current.cover}
               playing={playing}
             />
             <div className="player-track-text">
               <strong className="truncate-text">{current.track.title}</strong>
               <span className="truncate-text">{current.projectName ?? ""}</span>
             </div>
-          </div>
-
-          <div className="player-scrub">
-            <WaveformScrubber
-              peaks={peaks}
-              currentTime={currentTime}
-              duration={duration}
-              onSeek={seek}
-            />
-            <span className="player-time">
-              {formatDuration(currentTime)}
-              <span className="player-time-total"> / {formatDuration(duration)}</span>
-            </span>
           </div>
 
           <div className="player-transport">
@@ -229,6 +219,19 @@ export function AudioPlayerBar({
             >
               <NextIcon size={18} />
             </button>
+          </div>
+
+          <div className="player-scrub">
+            <WaveformScrubber
+              peaks={peaks}
+              currentTime={currentTime}
+              duration={duration}
+              onSeek={seek}
+            />
+            <span className="player-time">
+              {formatDuration(currentTime)}
+              <span className="player-time-total"> / {formatDuration(duration)}</span>
+            </span>
           </div>
 
           <label className="player-volume">

@@ -11,14 +11,17 @@ import {
   getTrackWaveform,
   listFolders,
   listProjects,
+  removeProjectCover,
   updateProject,
   updateTrack,
+  uploadProjectCover,
   type Folder,
   type ProjectDetail,
   type ProjectSummary,
   type TrackSummary,
   type User,
 } from "../api/client";
+import { COVER_ACCEPT, prepareCoverImage } from "../utils/coverImage";
 import { formatRuntime, pluralize } from "../utils/format";
 import { ActionMenu, type ActionMenuEntry } from "./ActionMenu";
 import { AudioPlayerBar, type PlayableTrack, type PlayerControls } from "./AudioPlayerBar";
@@ -31,6 +34,7 @@ import {
   EditIcon,
   FolderIcon,
   FolderInputIcon,
+  ImageIcon,
   InboxIcon,
   LinkIcon,
   PauseIcon,
@@ -57,6 +61,7 @@ interface QueueOwner {
   id: string;
   name: string;
   tracks: TrackSummary[];
+  cover_version?: string | null;
 }
 
 export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspaceProps) {
@@ -71,6 +76,9 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
   const [shareOpen, setShareOpen] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const playerControls = useRef<PlayerControls | null>(null);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
+  const coverTargetRef = useRef<string | null>(null);
+  const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
 
   const [newProjectModalOpen, setNewProjectModalOpen] = useState(false);
   const [newFolderModalOpen, setNewFolderModalOpen] = useState(false);
@@ -254,6 +262,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
         streamUrl: stream_url,
         projectName: owner.name,
         projectId: owner.id,
+        cover: { projectId: owner.id, version: owner.cover_version ?? null },
         loadWaveform: () => getTrackWaveform(track.id).then((res) => res.peaks),
       });
     } catch (err: unknown) {
@@ -301,6 +310,76 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
     });
   }
 
+  function pickCover(projectId: string) {
+    coverTargetRef.current = projectId;
+    coverInputRef.current?.click();
+  }
+
+  function applyCoverVersion(projectId: string, version: string | null) {
+    setProjects((prev) =>
+      prev.map((p) => (p.id === projectId ? { ...p, cover_version: version } : p)),
+    );
+    setSelectedProject((prev) =>
+      prev && prev.id === projectId ? { ...prev, cover_version: version } : prev,
+    );
+    setNowPlaying((prev) =>
+      prev && prev.projectId === projectId
+        ? { ...prev, cover: { projectId, version } }
+        : prev,
+    );
+  }
+
+  async function handleCoverFile(file: File) {
+    const projectId = coverTargetRef.current;
+    coverTargetRef.current = null;
+    if (!projectId) return;
+    setError(null);
+    setCoverBusyId(projectId);
+    try {
+      const image = await prepareCoverImage(file);
+      const updated = await uploadProjectCover(projectId, image);
+      applyCoverVersion(projectId, updated.cover_version);
+    } catch (err: unknown) {
+      fail("Could not set the cover")(err);
+    } finally {
+      setCoverBusyId(null);
+    }
+  }
+
+  function askRemoveCover(project: { id: string; name: string }) {
+    setConfirm({
+      title: "Remove this cover?",
+      body: `${project.name} goes back to its generated cover. The image is deleted.`,
+      confirmLabel: "Remove cover",
+      onConfirm: async () => {
+        try {
+          const updated = await removeProjectCover(project.id);
+          applyCoverVersion(project.id, updated.cover_version);
+        } catch (err: unknown) {
+          fail("Could not remove the cover")(err);
+        }
+      },
+    });
+  }
+
+  function coverMenu(project: { id: string; name: string; cover_version: string | null }) {
+    const entries: ActionMenuEntry[] = [
+      {
+        label: project.cover_version ? "Change cover" : "Set cover",
+        icon: <ImageIcon size={16} />,
+        onSelect: () => pickCover(project.id),
+      },
+    ];
+    if (project.cover_version) {
+      entries.push({
+        label: "Remove cover",
+        icon: <XIcon size={16} />,
+        onSelect: () => askRemoveCover(project),
+      });
+    }
+    return entries;
+  }
+
   const folderNameMap = new Map(folders.map((folder) => [folder.id, folder.name]));
   const playingIndex = nowPlaying ? queue.findIndex((t) => t.id === nowPlaying.track.id) : -1;
 
@@ -310,6 +389,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
       id: nowPlaying.projectId,
       name: nowPlaying.projectName ?? "",
       tracks: queue,
+      cover_version: nowPlaying.cover?.version ?? null,
     });
   }
 
@@ -342,6 +422,7 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
           setEditingProjectName(true);
         },
       },
+      ...coverMenu(project),
       { kind: "divider" },
       { kind: "heading", label: "Move to" },
       {
@@ -415,12 +496,29 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
             </div>
 
             <section className="project-hero">
-              <ProjectCover
-                id={project.id}
-                name={project.name}
-                size="lg"
-                playing={isThisProjectPlaying}
-              />
+              <div className="hero-cover">
+                <ProjectCover
+                  id={project.id}
+                  name={project.name}
+                  size="lg"
+                  cover={{ projectId: project.id, version: project.cover_version }}
+                  busy={coverBusyId === project.id}
+                  playing={isThisProjectPlaying}
+                />
+                <button
+                  type="button"
+                  className="cover-edit-btn"
+                  onClick={() => pickCover(project.id)}
+                  disabled={coverBusyId === project.id}
+                >
+                  <ImageIcon size={16} />
+                  {coverBusyId === project.id
+                    ? "Uploading"
+                    : project.cover_version
+                      ? "Change cover"
+                      : "Set cover"}
+                </button>
+              </div>
 
               <div className="project-hero-meta">
                 {editingProjectName ? (
@@ -714,6 +812,8 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
                           id={project.id}
                           name={project.name}
                           size="md"
+                          cover={{ projectId: project.id, version: project.cover_version }}
+                          busy={coverBusyId === project.id}
                           playing={isTilePlaying}
                           onPlayClick={
                             project.track_count > 0
@@ -735,6 +835,8 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
                           <ActionMenu
                             label={`More actions for ${project.name}`}
                             entries={[
+                              ...coverMenu(project),
+                              { kind: "divider" },
                               {
                                 label: "Delete project",
                                 icon: <TrashIcon size={16} />,
@@ -852,6 +954,19 @@ export function LibraryWorkspace({ user, apiOnline, onSignOut }: LibraryWorkspac
       )}
 
       <ConfirmDialog request={confirm} onClose={closeConfirm} />
+
+      <input
+        ref={coverInputRef}
+        type="file"
+        accept={COVER_ACCEPT}
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void handleCoverFile(file);
+          else coverTargetRef.current = null;
+        }}
+      />
 
       <AudioPlayerBar
         current={nowPlaying}

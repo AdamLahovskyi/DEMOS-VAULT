@@ -54,6 +54,7 @@ class SharedProjectResponse(BaseModel):
     name: str
     description: str | None
     owner_display_name: str
+    cover_version: str | None = None
     tracks: list[TrackSummaryResponse]
 
 

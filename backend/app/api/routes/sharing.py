@@ -22,6 +22,7 @@ from app.schemas.sharing import (
     SharedProjectResponse,
 )
 from app.services.storage import StorageBackend, get_storage
+from app.services.covers import cover_response, cover_version
 from app.services.streaming import stream_track_response
 from app.services.waveform import ensure_track_peaks
 
@@ -258,8 +259,21 @@ def get_shared_project(
         name=project.name,
         description=project.description,
         owner_display_name=owner.display_name if owner else "Artist",
+        cover_version=cover_version(project.cover_key),
         tracks=[TrackSummaryResponse.model_validate(track) for track in tracks],
     )
+
+
+@router.get("/share/{token}/cover")
+def get_shared_project_cover(
+    token: str,
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+) -> StreamingResponse:
+    """Serve the cover image of a project reachable through an active share link."""
+    link = _get_valid_share_link(db, token)
+    project = db.get(Project, link.project_id)
+    return cover_response(project.cover_key if project else None, storage)
 
 
 @router.get("/share/{token}/tracks/{track_id}/stream")

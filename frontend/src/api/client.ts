@@ -49,6 +49,7 @@ export interface ProjectSummary {
   description: string | null;
   track_count: number;
   is_shared: boolean;
+  cover_version: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -242,6 +243,34 @@ export function uploadTrackWithProgress(
   });
 }
 
+export function uploadProjectCover(projectId: string, file: Blob): Promise<ProjectSummary> {
+  const form = new FormData();
+  const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  form.append("file", file, `cover.${extension}`);
+  return apiRequest<ProjectSummary>(`/projects/${projectId}/cover`, { method: "PUT", body: form });
+}
+
+export function removeProjectCover(projectId: string): Promise<ProjectSummary> {
+  return apiRequest<ProjectSummary>(`/projects/${projectId}/cover`, { method: "DELETE" });
+}
+
+/** Fetch an owner-only cover with the auth header and return a blob URL for <img>. */
+export async function fetchProjectCoverUrl(projectId: string, version: string): Promise<string> {
+  const headers = new Headers();
+  const token = getStoredToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(
+    `/api/v1/projects/${projectId}/cover?v=${encodeURIComponent(version)}`,
+    { headers },
+  );
+  if (!response.ok) throw new Error(`Cover unavailable (${response.status})`);
+  return URL.createObjectURL(await response.blob());
+}
+
+export function sharedCoverUrl(token: string, version: string): string {
+  return `/api/v1/share/${encodeURIComponent(token)}/cover?v=${encodeURIComponent(version)}`;
+}
+
 export function getTrackStreamUrl(trackId: string): Promise<{ stream_url: string }> {
   return apiRequest<{ stream_url: string }>(`/tracks/${trackId}/stream-token`, {
     method: "POST",
@@ -290,6 +319,7 @@ export interface SharedProject {
   name: string;
   description: string | null;
   owner_display_name: string;
+  cover_version: string | null;
   tracks: TrackSummary[];
 }
 
