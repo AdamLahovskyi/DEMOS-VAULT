@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject 
 import type { TrackSummary } from "../api/client";
 import type { CoverSource } from "../utils/coverImage";
 import { formatDuration } from "../utils/format";
-import { NextIcon, PauseIcon, PlayIcon, PrevIcon, VolumeIcon } from "./Icons";
+import { NextIcon, PauseIcon, PlayIcon, PrevIcon, VolumeLevelIcon } from "./Icons";
 import { ProjectCover } from "./ProjectCover";
 import { WaveformScrubber } from "./WaveformScrubber";
 
@@ -33,10 +33,22 @@ interface AudioPlayerBarProps {
 }
 
 const VOLUME_KEY = "demos_vault_volume";
+const MUTED_KEY = "demos_vault_muted";
+const UNMUTE_FALLBACK_VOLUME = 0.5;
 
 function readStoredVolume(): number {
   const stored = Number(localStorage.getItem(VOLUME_KEY));
   return Number.isFinite(stored) && stored > 0 && stored <= 1 ? stored : 0.9;
+}
+
+function readStoredMuted(): boolean {
+  return localStorage.getItem(MUTED_KEY) === "1";
+}
+
+function isTextField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || ["TEXTAREA", "SELECT"].includes(target.tagName)) return true;
+  return target instanceof HTMLInputElement && target.type !== "range";
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -63,6 +75,9 @@ export function AudioPlayerBar({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(readStoredVolume);
+  const [muted, setMuted] = useState(readStoredMuted);
+  const silent = muted || volume === 0;
+  const volumeLevel: 0 | 1 | 2 = silent ? 0 : volume < 0.5 ? 1 : 2;
   const [peaks, setPeaks] = useState<number[] | null>(null);
   const reportedTrackRef = useRef<string | null>(null);
 
@@ -104,6 +119,7 @@ export function AudioPlayerBar({
     setDuration(current?.track.duration_seconds ?? 0);
     audio.src = streamUrl;
     audio.volume = volume;
+    audio.muted = muted;
     void audio.play().catch(() => setPlaying(false));
     // Only a new track or URL should restart playback.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -128,13 +144,24 @@ export function AudioPlayerBar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trackId]);
 
-  // Space toggles playback anywhere outside fields and buttons.
+  // Keep the element in step with the mute state.
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.muted = muted;
+    localStorage.setItem(MUTED_KEY, muted ? "1" : "0");
+  }, [muted]);
+
+  // Space toggles playback and M toggles mute, anywhere outside fields and buttons.
   useEffect(() => {
     if (!trackId) return;
     function handleKey(event: KeyboardEvent) {
-      if (event.code !== "Space" || event.repeat || isTypingTarget(event.target)) return;
-      event.preventDefault();
-      toggle();
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.code === "Space" && !isTypingTarget(event.target)) {
+        event.preventDefault();
+        toggle();
+      } else if (event.code === "KeyM" && !isTextField(event.target)) {
+        event.preventDefault();
+        toggleMute();
+      }
     }
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
@@ -147,8 +174,20 @@ export function AudioPlayerBar({
 
   function changeVolume(next: number) {
     setVolume(next);
-    localStorage.setItem(VOLUME_KEY, String(next));
+    if (next > 0) localStorage.setItem(VOLUME_KEY, String(next));
     if (audioRef.current) audioRef.current.volume = next;
+    // Moving the slider means the listener wants to hear something
+    if (muted && next > 0) setMuted(false);
+  }
+
+  function toggleMute() {
+    if (!silent) {
+      setMuted(true);
+      return;
+    }
+    setMuted(false);
+    // Unmuting a slider dragged to zero brings back a usable level
+    if (volume === 0) changeVolume(UNMUTE_FALLBACK_VOLUME);
   }
 
   return (
@@ -234,19 +273,28 @@ export function AudioPlayerBar({
             </span>
           </div>
 
-          <label className="player-volume">
-            <VolumeIcon size={16} />
+          <div className={silent ? "player-volume is-silent" : "player-volume"}>
+            <button
+              type="button"
+              className="player-mute-btn"
+              aria-label={silent ? "Unmute" : "Mute"}
+              aria-pressed={silent}
+              title={silent ? "Unmute (M)" : "Mute (M)"}
+              onClick={toggleMute}
+            >
+              <VolumeLevelIcon level={volumeLevel} size={18} />
+            </button>
             <input
               type="range"
               aria-label="Volume"
               min={0}
               max={1}
               step={0.05}
-              value={volume}
-              style={{ "--fill": `${volume * 100}%` } as CSSProperties}
+              value={muted ? 0 : volume}
+              style={{ "--fill": `${(muted ? 0 : volume) * 100}%` } as CSSProperties}
               onChange={(event) => changeVolume(Number(event.target.value))}
             />
-          </label>
+          </div>
         </footer>
       )}
     </>
