@@ -46,6 +46,7 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
       streamUrl,
       projectName: project.name,
       projectId: project.id,
+      cover: { projectId: project.id, version: project.cover_version, shareToken: token },
       loadWaveform: () => getSharedTrackWaveform(token, track.id).then((res) => res.peaks),
     });
   }
@@ -96,7 +97,13 @@ export function SharedProjectView({ token }: SharedProjectViewProps) {
       </header>
 
       <section className="project-hero">
-        <ProjectCover id={project.id} name={project.name} size="lg" playing={projectIsPlaying} />
+        <ProjectCover
+          id={project.id}
+          name={project.name}
+          size="lg"
+          cover={{ projectId: project.id, version: project.cover_version, shareToken: token }}
+          playing={projectIsPlaying}
+        />
 
         <div className="project-hero-meta">
           <div className="hero-title-row">
