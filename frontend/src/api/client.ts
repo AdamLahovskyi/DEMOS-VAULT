@@ -290,6 +290,13 @@ export function getSharedTrackWaveform(
   );
 }
 
+export function reorderTracks(projectId: string, trackIds: string[]): Promise<TrackSummary[]> {
+  return apiRequest<TrackSummary[]>(`/projects/${projectId}/tracks/order`, {
+    method: "PUT",
+    body: JSON.stringify({ track_ids: trackIds }),
+  });
+}
+
 export function updateTrack(
   trackId: string,
   payload: { title?: string; position?: number },
